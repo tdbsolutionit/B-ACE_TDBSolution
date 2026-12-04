@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, ConflictException, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser, scope } from '../common/auth';
@@ -8,6 +8,25 @@ import { legacyRoleFor } from './users.helper';
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async lockTenantForAdminChange(tx: any, tenantId: string) {
+    await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${tenantId} FOR UPDATE`;
+  }
+
+  private async ensureAnotherActiveAdmin(tx: any, tenantId: string, userId: string) {
+    const activeAdminCount = await tx.user.count({
+      where: {
+        tenantId,
+        role: 'admin',
+        status: 'active',
+        id: { not: userId },
+      },
+    });
+
+    if (activeAdminCount === 0) {
+      throw new ConflictException('Không thể hạ quyền, vô hiệu hóa hoặc xóa quản trị viên hoạt động cuối cùng của tenant.');
+    }
+  }
 
   async list(user: AuthUser) {
     return this.prisma.withTenant(user.tenantId, (tx) =>
@@ -106,6 +125,7 @@ export class UsersService {
 
   async update(user: AuthUser, id: string, dto: UserDto) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
+      await this.lockTenantForAdminChange(tx, user.tenantId);
       const existingUser = await tx.user.findFirstOrThrow({
         where: scope(user.tenantId, { id }),
         select: { role: true, roleId: true, status: true },
@@ -134,6 +154,16 @@ export class UsersService {
       } else if (dto.role) {
         data.role = dto.role;
         roleChanged = existingUser.role !== dto.role;
+      }
+
+      const nextRole = (data.role as string | undefined) ?? existingUser.role;
+      const nextStatus = dto.status ?? existingUser.status;
+      if (
+        existingUser.role === 'admin' &&
+        existingUser.status === 'active' &&
+        (nextRole !== 'admin' || nextStatus !== 'active')
+      ) {
+        await this.ensureAnotherActiveAdmin(tx, user.tenantId, id);
       }
 
       const statusChanged = dto.status !== undefined && dto.status !== existingUser.status;
@@ -170,7 +200,14 @@ export class UsersService {
     if (id === user.sub) throw new ForbiddenException('Không thể xoá chính mình');
     
     await this.prisma.withTenant(user.tenantId, async (tx) => {
-      await tx.user.findFirstOrThrow({ where: scope(user.tenantId, { id }) });
+      await this.lockTenantForAdminChange(tx, user.tenantId);
+      const existingUser = await tx.user.findFirstOrThrow({
+        where: scope(user.tenantId, { id }),
+        select: { role: true, status: true },
+      });
+      if (existingUser.role === 'admin' && existingUser.status === 'active') {
+        await this.ensureAnotherActiveAdmin(tx, user.tenantId, id);
+      }
       await tx.user.delete({ where: { id } });
     });
     return { ok: true };

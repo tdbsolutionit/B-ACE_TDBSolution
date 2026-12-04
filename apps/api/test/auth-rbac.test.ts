@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as bcrypt from 'bcryptjs';
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { AuthService } from '../src/auth/auth.service';
 import { Reflector } from '@nestjs/core';
@@ -84,6 +84,161 @@ test('role deletion scopes assigned-user count to the current tenant', async () 
   assert.deepEqual(countWhere, { roleId: 'role-1', tenantId: 'tenant-1' });
 });
 
+function makeAdminGuardService(
+  otherActiveAdmins = 0,
+  targetRole = 'admin',
+  targetStatus = 'active',
+  activeAdminsInOtherTenants = 0,
+) {
+  const record: any = {
+    id: 'admin-1',
+    tenantId: 'tenant-1',
+    role: targetRole,
+    roleId: 'role-admin',
+    status: targetStatus,
+  };
+  const additionalAdmins = [
+    ...Array.from({ length: otherActiveAdmins }, (_, index) => ({
+      id: `other-admin-${index}`,
+      tenantId: 'tenant-1',
+      role: 'admin',
+      status: 'active',
+    })),
+    ...Array.from({ length: activeAdminsInOtherTenants }, (_, index) => ({
+      id: `foreign-admin-${index}`,
+      tenantId: 'tenant-2',
+      role: 'admin',
+      status: 'active',
+    })),
+  ];
+  let countWhere: any;
+  let lockedTenant: string | undefined;
+  let deleted = false;
+  const tx: any = {
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      if (strings.join('?').includes('FOR UPDATE')) lockedTenant = String(values[0]);
+    },
+    user: {
+      findFirstOrThrow: async () => ({ role: record.role, roleId: record.roleId, status: record.status }),
+      findFirst: async () => null,
+      count: async ({ where }: any) => {
+        countWhere = where;
+        return additionalAdmins.filter((candidate) =>
+          candidate.tenantId === where.tenantId &&
+          candidate.role === where.role &&
+          candidate.status === where.status &&
+          candidate.id !== where.id?.not,
+        ).length;
+      },
+      update: async ({ data }: any) => Object.assign(record, data),
+      delete: async () => { deleted = true; },
+    },
+    role: {
+      findFirst: async () => ({ id: 'role-sales', name: 'Nhân viên Sales' }),
+    },
+  };
+  const prisma: any = {
+    withTenant: async (_tenantId: string, callback: (transaction: any) => unknown) => callback(tx),
+  };
+  return {
+    service: new UsersService(prisma),
+    record,
+    getCountWhere: () => countWhere,
+    getLockedTenant: () => lockedTenant,
+    wasDeleted: () => deleted,
+  };
+}
+
+test('demoting the last active tenant admin is blocked inside a tenant-locked transaction', async () => {
+  const fixture = makeAdminGuardService();
+  await assert.rejects(
+    () => fixture.service.update(userWithRole('admin'), fixture.record.id, {
+      name: 'Admin', email: 'admin@example.invalid', role: 'sales',
+    }),
+    (error: any) => error instanceof ConflictException && error.getStatus() === 409,
+  );
+  assert.equal(fixture.getLockedTenant(), 'tenant-1');
+  assert.deepEqual(fixture.getCountWhere(), {
+    tenantId: 'tenant-1', role: 'admin', status: 'active', id: { not: 'admin-1' },
+  });
+});
+
+test('deactivating the last active tenant admin is blocked', async () => {
+  const fixture = makeAdminGuardService();
+  await assert.rejects(
+    () => fixture.service.update(userWithRole('admin'), fixture.record.id, {
+      name: 'Admin', email: 'admin@example.invalid', status: 'inactive',
+    }),
+    (error: any) => error instanceof ConflictException && error.getStatus() === 409,
+  );
+  assert.equal(fixture.getLockedTenant(), 'tenant-1');
+});
+
+test('deleting the last active tenant admin is blocked', async () => {
+  const fixture = makeAdminGuardService();
+  await assert.rejects(
+    () => fixture.service.remove(userWithRole('admin'), fixture.record.id),
+    (error: any) => error instanceof ConflictException && error.getStatus() === 409,
+  );
+  assert.equal(fixture.getLockedTenant(), 'tenant-1');
+});
+
+test('demoting or deleting an admin is allowed when another active admin exists', async () => {
+  const updateFixture = makeAdminGuardService(1);
+  await updateFixture.service.update(userWithRole('admin'), updateFixture.record.id, {
+    name: 'Admin', email: 'admin@example.invalid', role: 'sales',
+  });
+  assert.equal(updateFixture.record.role, 'sales');
+
+  const deleteFixture = makeAdminGuardService(1);
+  await deleteFixture.service.remove(userWithRole('admin'), deleteFixture.record.id);
+  assert.deepEqual(deleteFixture.getCountWhere(), {
+    tenantId: 'tenant-1', role: 'admin', status: 'active', id: { not: 'admin-1' },
+  });
+});
+
+test('active admins in another tenant do not satisfy the current tenant admin check', async () => {
+  const fixture = makeAdminGuardService(0, 'admin', 'active', 1);
+  await assert.rejects(
+    () => fixture.service.remove(userWithRole('admin'), fixture.record.id),
+    (error: any) => error instanceof ConflictException && error.getStatus() === 409,
+  );
+  assert.equal(fixture.getCountWhere().tenantId, 'tenant-1');
+});
+
+test('editing and deleting a non-admin is allowed when the tenant has one active admin', async () => {
+  const updateFixture = makeAdminGuardService(1, 'sales');
+  await updateFixture.service.update(userWithRole('admin'), updateFixture.record.id, {
+    name: 'Sales user', email: 'sales@example.invalid',
+  });
+  assert.equal(updateFixture.getCountWhere(), undefined);
+
+  const deleteFixture = makeAdminGuardService(1, 'sales');
+  await deleteFixture.service.remove(userWithRole('admin'), deleteFixture.record.id);
+  assert.equal(deleteFixture.getCountWhere(), undefined);
+  assert.equal(deleteFixture.wasDeleted(), true);
+});
+
+test('last active admin cannot demote or deactivate themself', async () => {
+  const updateFixture = makeAdminGuardService();
+  const self = { ...userWithRole('admin'), sub: updateFixture.record.id };
+  await assert.rejects(
+    () => updateFixture.service.update(self, updateFixture.record.id, {
+      name: 'Admin', email: 'admin@example.invalid', role: 'sales',
+    }),
+    (error: any) => error instanceof ConflictException && error.getStatus() === 409,
+  );
+
+  const deactivateFixture = makeAdminGuardService();
+  const selfForDeactivate = { ...userWithRole('admin'), sub: deactivateFixture.record.id };
+  await assert.rejects(
+    () => deactivateFixture.service.update(selfForDeactivate, deactivateFixture.record.id, {
+      name: 'Admin', email: 'admin@example.invalid', status: 'inactive',
+    }),
+    (error: any) => error instanceof ConflictException && error.getStatus() === 409,
+  );
+});
+
 function makeUsersService() {
   const record: any = {
     id: 'target-1',
@@ -96,6 +251,7 @@ function makeUsersService() {
     tokenVersion: 1,
   };
   const tx: any = {
+    $queryRaw: async () => undefined,
     user: {
       findFirstOrThrow: async () => ({ role: record.role, roleId: record.roleId, status: record.status }),
       findFirst: async () => null,
@@ -246,6 +402,33 @@ test('role change increments tokenVersion and rejects an old access token', asyn
   const request = { headers: { authorization: 'Bearer stale-token' }, cookies: {} };
   const context = new ExecutionContextHost([request], RolesController, RolesController.prototype.create);
   const jwt: any = { verify: () => stalePayload };
+  const guard = new JwtAuthGuard(jwt, new Reflector(), prisma);
+
+  await assert.rejects(
+    () => guard.canActivate(context),
+    (error: any) => error instanceof UnauthorizedException && error.getStatus() === 401,
+  );
+});
+
+test('deleting a user makes the old access token fail the JWT guard', async () => {
+  let deleted = false;
+  const tx: any = {
+    $queryRaw: async () => undefined,
+    user: {
+      findFirstOrThrow: async () => ({ role: 'sales', status: 'active' }),
+      delete: async () => { deleted = true; },
+    },
+  };
+  const prisma: any = {
+    withTenant: async (_tenantId: string, callback: (transaction: any) => unknown) => callback(tx),
+    user: { findFirst: async () => deleted ? null : ({ id: 'target-1', tokenVersion: 1 }) },
+  };
+  const service = new UsersService(prisma);
+  await service.remove(userWithRole('admin'), 'target-1');
+
+  const request = { headers: { authorization: 'Bearer deleted-user-token' }, cookies: {} };
+  const context = new ExecutionContextHost([request], RolesController, RolesController.prototype.create);
+  const jwt: any = { verify: () => ({ ...userWithRole('sales'), sub: 'target-1' }) };
   const guard = new JwtAuthGuard(jwt, new Reflector(), prisma);
 
   await assert.rejects(
