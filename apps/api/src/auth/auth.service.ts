@@ -66,7 +66,13 @@ export class AuthService {
       },
     });
 
-    if (!user || !user.hashedRefreshToken || !user.roleId || !user.roleRef) {
+    if (
+      !user ||
+      user.status !== 'active' ||
+      !user.hashedRefreshToken ||
+      !user.roleId ||
+      !user.roleRef
+    ) {
       throw new UnauthorizedException('Truy cập bị từ chối');
     }
 

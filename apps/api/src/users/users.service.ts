@@ -106,7 +106,10 @@ export class UsersService {
 
   async update(user: AuthUser, id: string, dto: UserDto) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
-      await tx.user.findFirstOrThrow({ where: scope(user.tenantId, { id }) });
+      const existingUser = await tx.user.findFirstOrThrow({
+        where: scope(user.tenantId, { id }),
+        select: { role: true, roleId: true, status: true },
+      });
 
       const data: Record<string, unknown> = {
         name: dto.name,
@@ -119,6 +122,7 @@ export class UsersService {
         data.passwordHash = await bcrypt.hash(dto.password, 10);
       }
 
+      let roleChanged = false;
       if (dto.roleId) {
         const role = await tx.role.findFirst({
           where: { id: dto.roleId, tenantId: user.tenantId },
@@ -126,8 +130,16 @@ export class UsersService {
         if (!role) throw new ForbiddenException('Vai trò không tồn tại');
         data.roleId = role.id;
         data.role = legacyRoleFor(role.name);
+        roleChanged = existingUser.roleId !== role.id || existingUser.role !== data.role;
       } else if (dto.role) {
         data.role = dto.role;
+        roleChanged = existingUser.role !== dto.role;
+      }
+
+      const statusChanged = dto.status !== undefined && dto.status !== existingUser.status;
+      if (roleChanged || statusChanged) {
+        data.tokenVersion = { increment: 1 };
+        data.hashedRefreshToken = null;
       }
 
       if (dto.teamId !== undefined) {
