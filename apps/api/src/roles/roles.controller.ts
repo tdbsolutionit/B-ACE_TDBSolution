@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AuthUser } from '../common/auth';
+import { AuthUser, Roles } from '../common/auth';
 import { CurrentUser } from '../common/current-user.decorator';
 import { RolesService } from './roles.service';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -18,6 +18,7 @@ export class RolesController {
   }
 
   @Put(':id/permissions')
+  @Roles('admin')
   updatePermissions(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -27,11 +28,13 @@ export class RolesController {
   }
 
   @Post()
+  @Roles('admin')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateRoleDto) {
     return this.rolesService.create(user, dto);
   }
 
   @Delete(':id')
+  @Roles('admin')
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.rolesService.remove(user, id);
   }

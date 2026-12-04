@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/auth';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -7,6 +7,12 @@ import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 @Injectable()
 export class RolesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private assertAdmin(user: AuthUser) {
+    if (user.role?.toLowerCase() !== 'admin') {
+      throw new ForbiddenException('Chỉ quản trị viên mới có quyền quản lý vai trò');
+    }
+  }
 
   async list(user: AuthUser) {
     const roles = await this.prisma.withTenant(user.tenantId, (tx) =>
@@ -31,6 +37,7 @@ export class RolesService {
   }
 
   async updatePermissions(user: AuthUser, id: string, dto: UpdateRolePermissionsDto) {
+    this.assertAdmin(user);
     const role = await this.prisma.withTenant(user.tenantId, (tx) =>
       tx.role.findFirst({
         where: { id, tenantId: user.tenantId },
@@ -59,6 +66,7 @@ export class RolesService {
   }
 
   async create(user: AuthUser, dto: CreateRoleDto) {
+    this.assertAdmin(user);
     const name = dto.name.trim();
 
     const existing = await this.prisma.withTenant(user.tenantId, (tx) =>
@@ -108,6 +116,7 @@ export class RolesService {
   }
 
   async remove(user: AuthUser, id: string) {
+    this.assertAdmin(user);
     const role = await this.prisma.withTenant(user.tenantId, (tx) =>
       tx.role.findFirst({ where: { id, tenantId: user.tenantId } }),
     );
@@ -115,7 +124,7 @@ export class RolesService {
     if (role.isSystem) throw new ConflictException('Không thể xóa vai trò hệ thống');
 
     const userCount = await this.prisma.withTenant(user.tenantId, (tx) =>
-      tx.user.count({ where: { roleId: id } }),
+      tx.user.count({ where: { roleId: id, tenantId: user.tenantId } }),
     );
     if (userCount > 0) {
       throw new ConflictException(
@@ -129,5 +138,11 @@ export class RolesService {
     });
 
     return { success: true };
+  }
+
+  async getAllPermissions() {
+    return this.prisma.permission.findMany({
+      orderBy: [{ module: 'asc' }, { code: 'asc' }],
+    });
   }
 }
