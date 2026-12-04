@@ -136,8 +136,10 @@ export class UsersService {
         roleChanged = existingUser.role !== dto.role;
       }
 
-      if (roleChanged || (dto.status === 'inactive' && existingUser.status !== 'inactive')) {
+      const statusChanged = dto.status !== undefined && dto.status !== existingUser.status;
+      if (roleChanged || statusChanged) {
         data.tokenVersion = { increment: 1 };
+        data.hashedRefreshToken = null;
       }
 
       if (dto.teamId !== undefined) {

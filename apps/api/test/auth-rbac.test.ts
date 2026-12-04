@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as bcrypt from 'bcryptjs';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
+import { AuthService } from '../src/auth/auth.service';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY, type AuthUser } from '../src/common/auth';
 import { JwtAuthGuard } from '../src/common/guards';
@@ -117,6 +119,119 @@ function makeUsersService() {
   };
   return { service: new UsersService(prisma), record, prisma };
 }
+
+async function makeRefreshTokenFixture() {
+  const oldRefreshToken = 'refresh-token-fixture';
+  const originalHash = await bcrypt.hash(oldRefreshToken, 4);
+  const record: any = {
+    id: 'target-1',
+    tenantId: 'tenant-1',
+    name: 'Target',
+    email: 'target@example.invalid',
+    role: 'sales',
+    roleId: 'role-sales',
+    teamId: null,
+    status: 'active',
+    tokenVersion: 1,
+    hashedRefreshToken: originalHash,
+    roleRef: { name: 'Nhân viên Sales', permissions: [] },
+  };
+  const tx: any = {
+    $queryRaw: async () => undefined,
+    user: {
+      findFirstOrThrow: async () => ({ role: record.role, roleId: record.roleId, status: record.status }),
+      findFirst: async () => null,
+      update: async ({ data }: any) => {
+        for (const [key, value] of Object.entries(data)) {
+          if (key === 'tokenVersion') record.tokenVersion += (value as any).increment;
+          else if (value !== undefined) record[key] = value;
+        }
+        return { ...record, team: null };
+      },
+    },
+    role: { findFirst: async () => ({ id: 'role-manager', name: 'Quản lý' }) },
+  };
+  const prisma: any = {
+    withTenant: async (_tenantId: string, callback: (transaction: any) => unknown) => callback(tx),
+    user: {
+      findUnique: async () => record,
+      update: async ({ data }: any) => Object.assign(record, data),
+    },
+  };
+  const jwt: any = { signAsync: async (_payload: unknown, options: any) => `signed-${options.expiresIn}` };
+  const response: any = { cookie: () => undefined };
+  return {
+    oldRefreshToken,
+    originalHash,
+    record,
+    users: new UsersService(prisma),
+    auth: new AuthService(prisma, jwt),
+    response,
+  };
+}
+
+test('changing role revokes the stored refresh token', async () => {
+  const fixture = await makeRefreshTokenFixture();
+  await fixture.users.update(userWithRole('admin'), fixture.record.id, {
+    name: fixture.record.name,
+    email: fixture.record.email,
+    roleId: 'role-manager',
+  });
+
+  assert.equal(fixture.record.tokenVersion, 2);
+  assert.equal(fixture.record.hashedRefreshToken, null);
+  await assert.rejects(
+    () => fixture.auth.refreshTokens(fixture.record.id, fixture.oldRefreshToken, fixture.response),
+    (error: any) => error instanceof UnauthorizedException && error.getStatus() === 401,
+  );
+});
+
+test('deactivating a user revokes refresh and inactive users cannot refresh', async () => {
+  const fixture = await makeRefreshTokenFixture();
+  await fixture.users.update(userWithRole('admin'), fixture.record.id, {
+    name: fixture.record.name,
+    email: fixture.record.email,
+    status: 'inactive',
+  });
+
+  assert.equal(fixture.record.tokenVersion, 2);
+  assert.equal(fixture.record.hashedRefreshToken, null);
+
+  // Keep a valid stored hash to verify the refresh endpoint independently checks status.
+  fixture.record.hashedRefreshToken = fixture.originalHash;
+  await assert.rejects(
+    () => fixture.auth.refreshTokens(fixture.record.id, fixture.oldRefreshToken, fixture.response),
+    (error: any) => error instanceof UnauthorizedException && error.getStatus() === 401,
+  );
+});
+
+test('editing only a name leaves the existing refresh token usable', async () => {
+  const fixture = await makeRefreshTokenFixture();
+  await fixture.users.update(userWithRole('admin'), fixture.record.id, {
+    name: 'Renamed Target',
+    email: fixture.record.email,
+  });
+
+  assert.equal(fixture.record.tokenVersion, 1);
+  assert.equal(fixture.record.hashedRefreshToken, fixture.originalHash);
+  const originalJwtSecret = process.env.JWT_SECRET;
+  const originalRefreshSecret = process.env.JWT_REFRESH_SECRET;
+  process.env.JWT_SECRET = 'test-only-access-secret';
+  process.env.JWT_REFRESH_SECRET = 'test-only-refresh-secret';
+  try {
+    const result = await fixture.auth.refreshTokens(
+      fixture.record.id,
+      fixture.oldRefreshToken,
+      fixture.response,
+    );
+    assert.equal((result as any).user.name, 'Renamed Target');
+  } finally {
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
+    if (originalRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+    else process.env.JWT_REFRESH_SECRET = originalRefreshSecret;
+  }
+});
 
 test('role change increments tokenVersion and rejects an old access token', async () => {
   const { service, record, prisma } = makeUsersService();
