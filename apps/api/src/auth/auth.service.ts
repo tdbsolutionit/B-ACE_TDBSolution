@@ -16,7 +16,12 @@ export class AuthService {
 
   private getCookieOptions(path: string): CookieOptions {
     const isHttps = process.env.WEB_ORIGIN?.startsWith('https://') || false;
-    const secure = process.env.COOKIE_SECURE === 'true' || isHttps;
+    const secureOverride = process.env.COOKIE_SECURE;
+    const secure = secureOverride === 'true'
+      ? true
+      : secureOverride === 'false'
+        ? false
+        : isHttps;
     
     return {
       httpOnly: true,
