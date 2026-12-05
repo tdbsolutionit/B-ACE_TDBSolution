@@ -40,6 +40,8 @@ jobs:
       - name: Create .env files (Without BOM)
         shell: powershell
         working-directory: C:\apps\bace
+        env:
+          COOKIE_SECURE: ${{ vars.COOKIE_SECURE }}
         run: |
           $linesApi = @(
             "DATABASE_URL=${{ secrets.DATABASE_URL }}",
@@ -52,6 +54,9 @@ jobs:
             "SWAGGER_USER=${{ secrets.SWAGGER_USER }}",
             "SWAGGER_PASSWORD=${{ secrets.SWAGGER_PASSWORD }}"
           )
+          if (-not [string]::IsNullOrWhiteSpace($env:COOKIE_SECURE)) {
+            $linesApi += "COOKIE_SECURE=$($env:COOKIE_SECURE)"
+          }
           [System.IO.File]::WriteAllLines("C:\apps\bace\apps\api\.env", $linesApi, (New-Object System.Text.UTF8Encoding $False))
           $linesWeb = @(
             "NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}",
