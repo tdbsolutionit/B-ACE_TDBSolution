@@ -1,83 +1,121 @@
-import { IsOptional, IsString } from 'class-validator';
+import { IsString, IsOptional, IsNumber } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 
 export class UpdateTenantDto {
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   name?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   taxCode?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
-  email?: string; 
+  @IsOptional()
+  email?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   phone?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   website?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   address?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   logoUrl?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   bankName?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   bankAccount?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   bankOwner?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
-  timezone?: string; 
-
   @IsOptional()
-  @IsString()
-  currency?: string; 
-
-  @IsOptional()
-  @IsString()
-  language?: string; 
-
-  @IsOptional()
-  @IsString()
-  dateFormat?: string; 
-  
-  @IsOptional()
-  @IsString()
-  id?: string;
-
-  @IsOptional()
-  @IsString()
-  slug?: string;
-
-  @IsOptional()
-  @IsString()
   directorName?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   quoteTerms?: string;
 
-  @IsOptional()
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   quoteNotes?: string;
-  
-  @IsOptional()
+
+  @ApiPropertyOptional()
   @IsString()
+  @IsOptional()
   quoteUnit?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  timezone?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  currency?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  language?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  dateFormat?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  smtpHost?: string;
+
+  @ApiPropertyOptional()
+  @IsNumber()
+  @Type(() => Number)
+  @IsOptional()
+  smtpPort?: number;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  smtpUser?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  smtpPass?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  smtpFromName?: string;
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Patch } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, Roles } from '../common/auth';
 import { CurrentUser } from '../common/current-user.decorator';
@@ -17,7 +17,13 @@ export class RolesController {
     return this.rolesService.list(user);
   }
 
-  @Put(':id/permissions')
+  // API MỚI: Lấy danh sách toàn bộ quyền có trong hệ thống
+  @Get('permissions')
+  getAllPermissions() {
+    return this.rolesService.getAllPermissions();
+  }
+
+  @Patch(':id/permissions') 
   @Roles('admin')
   updatePermissions(
     @CurrentUser() user: AuthUser,

@@ -3,238 +3,273 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/auth';
 import { toast } from '@/components/ui/toast';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { PERMISSION_MODULES, ACTION_LABELS } from '@/app/(crm)/settings/_lib/permission-config';
+import { Save, Shield, Plus, X, Trash2 } from 'lucide-react';
 
-type Role = {
-    id: string; name: string; description?: string | null; isSystem: boolean; permissionCodes: string[];
+type Permission = { id: string; code: string; module: string; description: string };
+type Role = { id: string; name: string; description: string; isSystem: boolean; permissionCodes: string[] };
+
+// Cấu hình tên hiển thị cho từng Module
+const MODULE_NAMES: Record<string, string> = {
+  customer: 'Khách hàng',
+  opportunity: 'Cơ hội (Deal)',
+  project: 'Dự án',
+  quote: 'Báo giá',
+  task: 'Công việc',
+  ticket: 'Hỗ trợ (Ticket)',
+  calendar: 'Lịch',
+  report: 'Báo cáo',
 };
 
+const ACTIONS = [
+  { key: 'view', label: 'Xem' },
+  { key: 'create', label: 'Thêm' },
+  { key: 'update', label: 'Sửa' },
+  { key: 'delete', label: 'Xóa' },
+];
+
 export function RolesManagement() {
-    const [roles, setRoles] = useState<Role[]>([]);
-    const [selected, setSelected] = useState<Role | null>(null);
-    const [draftCodes, setDraftCodes] = useState<string[]>([]);
-    const [dirty, setDirty] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [allPermissions, setAllPermissions] = useState<Permission[]>([]);
+  const [selectedRole, setSelectedRole] = useState<Role | null>(null);
+  const [checkedCodes, setCheckedCodes] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+
+  // State cho Modal thêm vai trò
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
+
+  useEffect(() => {
+    Promise.all([
+      api<Role[]>('/roles'),
+      api<Permission[]>('/roles/permissions'),
+    ]).then(([rolesData, permsData]) => {
+      setRoles(rolesData);
+      setAllPermissions(permsData);
+      if (rolesData.length > 0) handleSelectRole(rolesData[0]);
+    }).catch(console.error);
+  }, []);
+
+  const handleSelectRole = (role: Role) => {
+    setSelectedRole(role);
+    setCheckedCodes(new Set(role.permissionCodes));
+  };
+
+  const handleToggle = (code: string) => {
+    const newSet = new Set(checkedCodes);
+    if (newSet.has(code)) newSet.delete(code);
+    else newSet.add(code);
+    setCheckedCodes(newSet);
+  };
+
+  const handleToggleModuleAll = (module: string) => {
+    const modulePerms = allPermissions.filter(p => p.module === module);
+    const isAllChecked = modulePerms.every(p => checkedCodes.has(p.code));
     
-    const [showCreate, setShowCreate] = useState(false);
-    const [createForm, setCreateForm] = useState({ name: '', description: '' });
-    const [creating, setCreating] = useState(false);
-    const [deleteId, setDeleteId] = useState<string | null>(null);
+    const newSet = new Set(checkedCodes);
+    if (isAllChecked) {
+      modulePerms.forEach(p => newSet.delete(p.code));
+    } else {
+      modulePerms.forEach(p => newSet.add(p.code));
+    }
+    setCheckedCodes(newSet);
+  };
 
-    useEffect(() => {
-        async function load() {
-            try {
-                setLoading(true);
-                setError(null);
-                const data = await api<Role[]>('/roles');
-                setRoles(data);
-                if (data.length > 0) {
-                    setSelected(data[0]);
-                    setDraftCodes(data[0].permissionCodes ?? []); 
-                }
-            } catch (e) {
-                setError('Không tải được danh sách vai trò.');
-                console.error(e);
-            } finally {
-                setLoading(false);
-            }
-        }
-        void load();
-    }, []);
+  const handleSave = async () => {
+    if (!selectedRole) return;
+    setSaving(true);
+    try {
+      await api(`/roles/${selectedRole.id}/permissions`, {
+        method: 'PATCH', 
+        body: JSON.stringify({ permissions: Array.from(checkedCodes) }),
+      });
+      toast.success('Đã lưu quyền thành công');
+      setRoles(prev => prev.map(r => r.id === selectedRole.id ? { ...r, permissionCodes: Array.from(checkedCodes) } : r));
+    } catch (err: any) {
+      toast.error(err.message || 'Lỗi khi lưu quyền');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    useEffect(() => {
-        setDraftCodes(selected?.permissionCodes ?? []);
-        setDirty(false);
-    }, [selected]);
+  const handleCreateRole = async () => {
+    if (!newRoleName.trim()) return toast.error('Vui lòng nhập tên vai trò');
+    try {
+      const newRole = await api<Role>('/roles', {
+        method: 'POST',
+        body: JSON.stringify({ name: newRoleName, description: newRoleDesc, permissionCodes: [] }),
+      });
+      setRoles([...roles, newRole]);
+      setIsModalOpen(false);
+      setNewRoleName('');
+      setNewRoleDesc('');
+      toast.success('Đã tạo vai trò mới');
+    } catch (err: any) {
+      toast.error(err.message || 'Lỗi khi tạo vai trò');
+    }
+  };
 
-    const toggle = (code: string) => {
-        setDraftCodes((prev) => {
-            const next = prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code];
-            setDirty(true);
-            return next;
-        });
-    };
+  const handleDeleteRole = async () => {
+    if (!selectedRole || selectedRole.isSystem) return;
+    if (!confirm(`Bạn có chắc chắn muốn xóa vai trò "${selectedRole.name}"?`)) return;
 
-    const toggleModule = (moduleKey: string, actions: string[], checked: boolean) => {
-        const codes = actions.map((a) => `${moduleKey.toLowerCase()}:${a}`);
-        setDraftCodes((prev) => checked ? Array.from(new Set([...prev, ...codes])) : prev.filter((c) => !codes.includes(c)));
-        setDirty(true);
-    };
+    try {
+      await api(`/roles/${selectedRole.id}`, { method: 'DELETE' });
+      setRoles(roles.filter(r => r.id !== selectedRole.id));
+      setSelectedRole(roles.find(r => r.id !== selectedRole.id) || null);
+      toast.success('Đã xóa vai trò');
+    } catch (err: any) {
+      toast.error(err.message || 'Không thể xóa vai trò này');
+    }
+  };
 
-    const handleSave = async () => {
-        if (!selected) return;
-        setSaving(true);
-        try {
-            await api(`/roles/${selected.id}/permissions`, {
-                method: 'PUT', body: JSON.stringify({ permissions: draftCodes }),
-            });
-            setRoles((prev) => prev.map((r) => (r.id === selected.id ? { ...r, permissionCodes: draftCodes } : r)));
-            setDirty(false);
-            toast.success('Đã lưu phân quyền thành công!');
-        } catch (e) {
-            toast.error('Lưu phân quyền thất bại. Vui lòng thử lại.');
-            console.error(e);
-        } finally {
-            setSaving(false);
-        }
-    };
+  // Nhóm quyền theo module để hiển thị
+  const groupedPermissions = allPermissions.reduce((acc, p) => {
+    if (!acc[p.module]) acc[p.module] = [];
+    acc[p.module].push(p);
+    return acc;
+  }, {} as Record<string, Permission[]>);
 
-    const handleCreate = async () => {
-        if (!createForm.name.trim()) return;
-        setCreating(true);
-        try {
-            const created = await api<Role>('/roles', {
-                method: 'POST',
-                body: JSON.stringify({ name: createForm.name.trim(), description: createForm.description.trim() || undefined, permissionCodes: [] }),
-            });
-            setRoles((prev) => [...prev, created]);
-            setSelected(created);
-            setDraftCodes([]);
-            setShowCreate(false);
-            setCreateForm({ name: '', description: '' });
-            toast.success('Đã tạo vai trò mới');
-        } catch (e) {
-            toast.error('Tạo vai trò thất bại');
-            console.error(e);
-        } finally {
-            setCreating(false);
-        }
-    };
-
-    const handleDeleteRole = async () => {
-        if (!deleteId) return;
-        try {
-            await api(`/roles/${deleteId}`, { method: 'DELETE' });
-            setRoles((prev) => prev.filter((r) => r.id !== deleteId));
-            if (selected?.id === deleteId) {
-                const next = roles.find((r) => r.id !== deleteId);
-                setSelected(next ?? null);
-            }
-            toast.success('Đã xóa vai trò');
-        } catch (e) {
-            toast.error('Xóa thất bại');
-            console.error(e);
-        }
-    };
-
-    if (loading) return <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">Đang tải danh sách vai trò…</div>;
-    
-    if (error) return (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
-            <p className="text-sm font-medium text-red-800">{error}</p>
-            <button onClick={() => location.reload()} className="mt-3 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700">Thử lại</button>
+  return (
+    <div className="flex gap-6 h-[600px]">
+      {/* CỘT TRÁI: DANH SÁCH VAI TRÒ */}
+      <div className="w-1/3 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Danh sách vai trò</h2>
+          <button onClick={() => setIsModalOpen(true)} className="text-sm text-[#0B6E78] font-medium hover:underline flex items-center gap-1">
+            <Plus size={14} /> Thêm vai trò
+          </button>
         </div>
-    );
-
-    return (
-        <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-            <div className="rounded-xl border border-border bg-card p-4">
-                <h3 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">Danh sách vai trò</h3>
-                <ul className="space-y-1">
-                    {roles.map((r) => (
-                        <li key={r.id}>
-                            <button onClick={() => setSelected(r)} className={`w-full rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${selected?.id === r.id ? 'bg-primary/10 font-semibold text-primary' : 'text-foreground hover:bg-accent'}`}>
-                                <div className="flex items-center justify-between gap-2">
-                                    <span>{r.name}</span>
-                                    {r.isSystem && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">Hệ thống</span>}
-                                </div>
-                                {r.description && <p className="mt-0.5 text-[12px] font-normal text-muted-foreground">{r.description}</p>}
-                            </button>
-                        </li>
-                    ))}
-                </ul>
-                <button onClick={() => { setCreateForm({ name: '', description: '' }); setShowCreate(true); }} className="mt-3 w-full rounded-lg border border-dashed border-input px-3 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary">
-                    + Thêm vai trò mới
-                </button>
-
-                {showCreate && (
-                    <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
-                        <div className="space-y-2">
-                            <input autoFocus placeholder="Tên vai trò..." value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" />
-                            <input placeholder="Mô tả..." value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" />
-                        </div>
-                        <div className="mt-3 flex gap-2">
-                            <button onClick={handleCreate} disabled={creating || !createForm.name.trim()} className="h-9 flex-1 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">{creating ? 'Đang tạo…' : 'Tạo'}</button>
-                            <button onClick={() => setShowCreate(false)} className="h-9 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-accent">Hủy</button>
-                        </div>
-                    </div>
+        
+        <div className="flex-1 overflow-y-auto space-y-2 pr-2">
+          {roles.map(role => (
+            <button
+              key={role.id}
+              onClick={() => handleSelectRole(role)}
+              className={`w-full text-left p-4 rounded-xl border transition-all ${
+                selectedRole?.id === role.id 
+                  ? 'border-[#0B6E78]/50 bg-[#0B6E78]/5 shadow-sm' 
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-semibold text-slate-800">{role.name}</span>
+                {role.isSystem && (
+                  <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-2 py-0.5 rounded">HỆ THỐNG</span>
                 )}
-            </div>
-
-            <div className="rounded-xl border border-border bg-card p-6">
-                {selected ? (
-                    <>
-                        <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-4">
-                            <div>
-                                <h2 className="text-[17px] font-semibold text-foreground">Phân quyền: {selected.name}</h2>
-                                <p className="mt-0.5 text-[13px] text-muted-foreground">Tick chọn quyền mà vai trò này được phép thực hiện.</p>
-                            </div>
-                            <div className="flex gap-2">
-                                {!selected.isSystem && <button onClick={() => setDeleteId(selected.id)} className="h-10 rounded-lg border border-red-200 px-4 text-sm font-semibold text-red-600 hover:bg-red-50">Xóa vai trò</button>}
-                                <button onClick={handleSave} disabled={!dirty || saving} className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-                                    {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="overflow-hidden rounded-lg border border-border">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/50 text-muted-foreground">
-                                    <tr>
-                                        <th className="px-4 py-3 text-left font-semibold">Module</th>
-                                        {Object.keys(ACTION_LABELS).map((a) => (
-                                            <th key={a} className="w-24 px-4 py-3 text-center font-semibold">{ACTION_LABELS[a as keyof typeof ACTION_LABELS]}</th>
-                                        ))}
-                                        <th className="w-20 px-4 py-3 text-center font-semibold">Tất cả</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {PERMISSION_MODULES.map((m) => {
-                                        const codes = m.actions.map((a) => `${m.key.toLowerCase()}:${a}`);
-                                        const allChecked = codes.every((c) => draftCodes.includes(c));
-                                        const someChecked = codes.some((c) => draftCodes.includes(c));
-                                        return (
-                                            <tr key={m.key} className="border-t border-border hover:bg-muted/30">
-                                                <td className="px-4 py-3 font-medium text-foreground">{m.label}</td>
-                                                {Object.keys(ACTION_LABELS).map((a) => {
-                                                    const code = `${m.key.toLowerCase()}:${a}`;
-                                                    const supported = m.actions.includes(a as any);
-                                                    return (
-                                                        <td key={a} className="px-4 py-3 text-center">
-                                                            {supported ? (
-                                                                <input type="checkbox" checked={draftCodes.includes(code)} onChange={() => toggle(code)} className="h-4 w-4 cursor-pointer rounded border-input text-primary focus:ring-primary" />
-                                                            ) : (
-                                                                <span className="text-muted-foreground/30">—</span>
-                                                            )}
-                                                        </td>
-                                                    );
-                                                })}
-                                                <td className="px-4 py-3 text-center">
-                                                    <input type="checkbox" checked={allChecked} ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }} onChange={(e) => toggleModule(m.key, m.actions, e.target.checked)} className="h-4 w-4 cursor-pointer rounded border-input text-primary focus:ring-primary" />
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                        <p className="mt-3 text-[12px] text-muted-foreground">Đã chọn <span className="font-semibold text-foreground">{draftCodes.length}</span> quyền.</p>
-                    </>
-                ) : (
-                    <div className="py-16 text-center text-sm text-muted-foreground">Chưa có vai trò nào.</div>
-                )}
-            </div>
-
-            <ConfirmDialog 
-                isOpen={!!deleteId} 
-                onClose={() => setDeleteId(null)} 
-                onConfirm={handleDeleteRole} 
-                title="Xóa Vai trò" 
-                description="Bạn có chắc chắn muốn xóa vai trò này? Mọi người dùng thuộc vai trò này có thể bị ảnh hưởng."
-            />
+              </div>
+              <p className="text-xs text-slate-500">{role.description || 'Không có mô tả'}</p>
+            </button>
+          ))}
         </div>
-    );
+      </div>
+
+      {/* CỘT PHẢI: MA TRẬN PHÂN QUYỀN */}
+      <div className="flex-1 flex flex-col bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+          <div className="flex items-center gap-4">
+            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <Shield className="text-[#0B6E78]" size={18} /> {selectedRole?.name || 'Chọn vai trò'}
+            </h2>
+            {selectedRole && !selectedRole.isSystem && (
+              <button onClick={handleDeleteRole} className="text-red-500 hover:text-red-700 text-sm flex items-center gap-1">
+                <Trash2 size={14} /> Xóa
+              </button>
+            )}
+          </div>
+          <button
+            onClick={handleSave}
+            disabled={saving || !selectedRole}
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0B6E78] px-4 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-50 transition-all"
+          >
+            <Save size={16} /> {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500 sticky top-0 z-10">
+              <tr>
+                <th className="px-6 py-3">Module</th>
+                {ACTIONS.map(a => <th key={a.key} className="px-4 py-3 text-center w-20">{a.label}</th>)}
+                <th className="px-4 py-3 text-center w-20">Tất cả</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {Object.entries(groupedPermissions).map(([module, perms]) => {
+                const allChecked = perms.every(p => checkedCodes.has(p.code));
+                return (
+                  <tr key={module} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="px-6 py-3 font-medium text-slate-800">
+                      {MODULE_NAMES[module] || module}
+                    </td>
+                    {ACTIONS.map(action => {
+                      const permCode = `${module}.${action.key}`;
+                      const exists = perms.some(p => p.code === permCode);
+                      if (!exists) return <td key={action.key} className="text-center text-slate-300">—</td>;
+                      
+                      return (
+                        <td key={action.key} className="px-4 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            className="size-4 rounded border-slate-300 text-[#0B6E78] focus:ring-[#0B6E78] cursor-pointer"
+                            checked={checkedCodes.has(permCode)}
+                            onChange={() => handleToggle(permCode)}
+                          />
+                        </td>
+                      );
+                    })}
+                    <td className="px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        className="size-4 rounded border-slate-300 text-[#0B6E78] focus:ring-[#0B6E78] cursor-pointer"
+                        checked={allChecked}
+                        onChange={() => handleToggleModuleAll(module)}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL THÊM VAI TRÒ */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold">Thêm vai trò mới</h3>
+              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Tên vai trò *</label>
+                <input 
+                  className="w-full h-10 rounded-md border border-slate-300 px-3 outline-none focus:border-[#0B6E78]"
+                  value={newRoleName} onChange={e => setNewRoleName(e.target.value)} 
+                  placeholder="VD: Trưởng phòng Kinh doanh"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Mô tả</label>
+                <input 
+                  className="w-full h-10 rounded-md border border-slate-300 px-3 outline-none focus:border-[#0B6E78]"
+                  value={newRoleDesc} onChange={e => setNewRoleDesc(e.target.value)} 
+                  placeholder="Mô tả ngắn gọn..."
+                />
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button onClick={() => setIsModalOpen(false)} className="h-9 px-4 rounded-md border hover:bg-slate-50">Hủy</button>
+              <button onClick={handleCreateRole} className="h-9 px-4 rounded-md bg-[#0B6E78] text-white hover:opacity-90">Tạo vai trò</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

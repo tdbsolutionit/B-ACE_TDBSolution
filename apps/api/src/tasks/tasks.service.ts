@@ -5,12 +5,14 @@ import { AuthUser, owned, scope } from '../common/auth';
 import { logActivity } from '../common/activity';
 import { TaskDto, UpdateTaskDto } from './dto/tasks.dto';
 import { PRIORITY, dueFlags } from './tasks.helper';
+import { EmailService } from '../common/services/email.service';
 
 @Injectable()
 export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    private readonly emailService: EmailService,
   ) {}
 
   async list(user: AuthUser) {
@@ -90,6 +92,10 @@ export class TasksService {
       { tenantId: user.tenantId, userId: created.assignedTo ?? undefined },
     );
 
+    if (created.assignedTo) {
+      this.sendTaskEmail(user.tenantId, created);
+    }
+
     return created;
   }
 
@@ -121,5 +127,66 @@ export class TasksService {
     );
 
     return updated;
+  }
+
+  private async sendTaskEmail(tenantId: string, task: any) {
+    try {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { smtpHost: true, smtpPort: true, smtpUser: true, smtpPass: true, smtpFromName: true },
+      });
+      if (!tenant || !tenant.smtpUser || !tenant.smtpPass) return;
+
+      const assignee = await this.prisma.user.findUnique({ where: { id: task.assignedTo } });
+      if (!assignee || !assignee.email) return;
+
+      const priorityText = PRIORITY[task.priority] || task.priority;
+      const dateText = task.dueDate ? new Date(task.dueDate).toLocaleDateString('vi-VN') : 'Không có';
+
+      const htmlContent = `
+        <h3>Xin chào ${assignee.name},</h3>
+        <p>Bạn vừa được giao một công việc mới trên hệ thống:</p>
+        <ul>
+          <li><strong>Công việc:</strong> ${task.title}</li>
+          <li><strong>Độ ưu tiên:</strong> ${priorityText}</li>
+          <li><strong>Hạn chót:</strong> ${dateText}</li>
+        </ul>
+        <p>Vui lòng truy cập hệ thống CRM để xem chi tiết và xử lý.</p>
+      `;
+
+      await this.emailService.sendNotification(
+        tenant,
+        assignee.email,
+        `[CRM] Công việc mới: ${task.title}`,
+        htmlContent,
+      );
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      const safeCode = typeof code === 'string' && /^[A-Z0-9_-]{1,40}$/i.test(code)
+        ? code
+        : 'EMAIL_SEND_FAILED';
+      console.error(`Lỗi gửi email thông báo task [${safeCode}]`);
+    }
+  }
+
+  async getTaskStatsByUser(tenantId: string) {
+    return this.prisma.withTenant(tenantId, async (tx) => {
+      const users = await tx.user.findMany({
+        where: scope(tenantId, { status: 'active' }), 
+        select: { id: true, name: true, email: true },
+      });
+
+      const stats = await Promise.all(
+        users.map(async (u) => {
+          const [pending, done] = await Promise.all([
+            tx.task.count({ where: { tenantId, assignedTo: u.id, status: 'pending' } }),
+            tx.task.count({ where: { tenantId, assignedTo: u.id, status: 'done' } }),
+          ]);
+          return { user: u, pending, done, total: pending + done };
+        })
+      );
+
+      return stats;
+    });
   }
 }

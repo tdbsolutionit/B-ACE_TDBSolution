@@ -10,7 +10,7 @@ export class TicketsService {
 
   async list(user: AuthUser, customerId?: string) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
-      return tx.ticket.findMany({
+      const tickets = await tx.ticket.findMany({
         where: scope(user.tenantId, { ...(customerId ? { customerId } : {}) }),
         include: { 
           customer: { select: { id: true, name: true, company: true } },
@@ -18,6 +18,11 @@ export class TicketsService {
         },
         orderBy: { createdAt: 'desc' },
       });
+
+      return tickets.map(t => ({
+        ...t,
+        department: t.department?.name || 'Chưa phân loại',
+      }));
     });
   }
 
@@ -46,6 +51,7 @@ export class TicketsService {
 
       return {
         ...ticket,
+        department: ticket.department?.name || 'Chưa phân loại', // Chuyển thành string
         assigneeName: ticket.assignedTo ? names.get(ticket.assignedTo) : null,
         activities: activities.map(a => ({
           ...a,
@@ -88,8 +94,10 @@ export class TicketsService {
         relatedType: 'ticket',
         relatedId: ticket.id,
       });
-
-      return ticket;
+      return {
+        ...ticket,
+        department: ticket.department?.name || 'Chưa phân loại'
+      };
     });
   }
 
@@ -128,8 +136,10 @@ export class TicketsService {
           relatedId: ticket.id,
         });
       }
-
-      return updated;
+      return {
+        ...updated,
+        department: updated.department?.name || 'Chưa phân loại'
+      };
     });
   }
 }

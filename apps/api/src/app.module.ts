@@ -24,6 +24,7 @@ import { TeamsModule } from './teams/teams.module';
 import { StagesModule } from './stages/stages.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { TicketsModule } from './tickets/tickets.module';
+import { CommonModule } from './common/common.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import * as path from 'path';
@@ -32,7 +33,9 @@ import * as path from 'path';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: path.resolve(process.cwd(), '.env'),
+      envFilePath: path.resolve(__dirname, '..', '.env'),
+      ignoreEnvFile: false,
+      expandVariables: true,
     }),
 
     JwtModule.registerAsync({
@@ -54,6 +57,7 @@ import * as path from 'path';
       limit: 1000,
     }]),
 
+    CommonModule,
     RealtimeModule,
     PrismaModule,
     AuthModule,

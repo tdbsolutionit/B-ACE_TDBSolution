@@ -1,4 +1,5 @@
 import { ForbiddenException, ConflictException, Injectable } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser, scope } from '../common/auth';
@@ -52,7 +53,23 @@ export class UsersService {
 
   async create(user: AuthUser, dto: UserDto) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
-      const passwordHash = await bcrypt.hash(dto.password || 'password', 10);
+      const normalizedEmail = dto.email.toLowerCase();
+
+      const emailExists = await tx.user.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          email: normalizedEmail,
+        },
+      });
+
+      if (emailExists) {
+        throw new ConflictException('Email này đã được sử dụng bởi nhân viên khác.');
+      }
+
+      const temporaryPassword = dto.password === undefined
+        ? randomBytes(32).toString('base64url')
+        : undefined;
+      const passwordHash = await bcrypt.hash(dto.password ?? temporaryPassword!, 10);
 
       let roleId = dto.roleId;
       let legacyRole: 'admin' | 'manager' | 'sales' = dto.role ?? 'sales';
@@ -79,11 +96,11 @@ export class UsersService {
         legacyRole = legacyRoleFor(role.name);
       }
 
-      return tx.user.create({
+      const createdUser = await tx.user.create({
         data: {
           tenantId: user.tenantId,
           name: dto.name,
-          email: dto.email.toLowerCase(),
+          email: normalizedEmail,
           passwordHash,
           role: legacyRole,
           roleId,
@@ -105,6 +122,9 @@ export class UsersService {
           createdAt: true,
         },
       });
+      return temporaryPassword
+        ? { ...createdUser, temporaryPassword }
+        : createdUser;
     });
   }
 
@@ -133,10 +153,25 @@ export class UsersService {
 
       const data: Record<string, unknown> = {
         name: dto.name,
-        email: dto.email?.toLowerCase(),
         phone: dto.phone,
         status: dto.status,
       };
+
+      if (dto.email) {
+        const normalizedEmail = dto.email.toLowerCase();
+        const emailExists = await tx.user.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            email: normalizedEmail,
+            id: { not: id },
+          },
+        });
+
+        if (emailExists) {
+          throw new ConflictException('Email này đã được sử dụng bởi nhân viên khác.');
+        }
+        data.email = normalizedEmail;
+      }
 
       if (dto.password) {
         data.passwordHash = await bcrypt.hash(dto.password, 10);

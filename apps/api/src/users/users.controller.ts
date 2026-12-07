@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, Roles } from '../common/auth';
 import { CurrentUser } from '../common/current-user.decorator';
@@ -18,7 +19,12 @@ export class UsersController {
 
   @Post()
   @Roles('admin')
-  create(@CurrentUser() user: AuthUser, @Body() dto: UserDto) {
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UserDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
     return this.usersService.create(user, dto);
   }
 
