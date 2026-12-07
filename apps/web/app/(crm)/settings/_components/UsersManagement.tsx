@@ -1,270 +1,157 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
-import { api, useAuth } from '@/lib/auth';
-import { initials, roleLabel } from '@/lib/utils';
-import { Input } from '@/components/ui/input';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/auth';
 import { toast } from '@/components/ui/toast';
-import { Modal } from '@/components/ui/modal';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { SubmitButton } from '@/components/ui/submit-button';
-import { StatusBadge } from '@/components/shared/badges';
-import { EmptyState } from '@/components/shared/empty-state';
-import { User } from 'lucide-react';
-
-type LegacyRole = 'admin' | 'manager' | 'sales';
-type UserStatus = 'active' | 'inactive';
-type RoleOption = { id: string; name: string; isSystem: boolean; };
-type TeamOption = { id: string; name: string; };
+import { User, Shield, Key, X, Plus } from 'lucide-react';
 
 type UserRow = {
   id: string;
   name: string;
   email: string;
-  role: LegacyRole;
-  roleId: string | null;
-  teamId: string | null;
-  roleRef: { id: string; name: string } | null;
-  team: { id: string; name: string } | null;
-  phone: string | null;
-  status: UserStatus;
-  createdAt: string;
+  role: string;
+  roleRef?: { name: string };
+  team?: { name: string };
+  status: string;
 };
 
-type UserForm = {
-  name: string;
-  email: string;
-  phone: string;
-  roleId: string;
-  teamId: string;
-  status: UserStatus;
-  password: string;
-};
-
-const EMPTY_FORM: UserForm = {
-  name: '', email: '', phone: '', roleId: '', teamId: '', status: 'active', password: '',
-};
-
-const selectCls = 'mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-function getErrorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) return fallback;
-  let raw: string[] = [err.message];
-  try {
-    const body = JSON.parse(err.message) as { message?: string | string[] };
-    if (body.message) raw = Array.isArray(body.message) ? body.message : [body.message];
-  } catch {}
-  const out = raw.map((m) => {
-    if (/email must be an email/.test(m)) return 'Email không hợp lệ';
-    if (/password must be longer/.test(m)) return 'Mật khẩu tối thiểu 6 ký tự';
-    if (/name must be a string/.test(m)) return 'Vui lòng nhập họ tên';
-    if (/Unique constraint/i.test(m)) return 'Email này đã được sử dụng';
-    return m;
-  });
-  return Array.from(new Set(out)).join('. ') || fallback;
-}
+type Role = { id: string; name: string };
 
 export function UsersManagement() {
-  const { session } = useAuth();
-  const isAdmin = session?.user.role === 'admin';
-
   const [users, setUsers] = useState<UserRow[]>([]);
-  const [roles, setRoles] = useState<RoleOption[]>([]);
-  const [teams, setTeams] = useState<TeamOption[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<UserForm>(EMPTY_FORM);
+  // State cho form chỉnh sửa quyền
+  const [selectedRoleId, setSelectedRoleId] = useState('');
   const [saving, setSaving] = useState(false);
-  
-  const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  async function load() {
-    try {
-      setLoading(true);
-      const [u, r, t] = await Promise.all([
-        api<UserRow[]>('/users'),
-        api<RoleOption[]>('/roles'),
-        api<TeamOption[]>('/teams'),
-      ]);
-      setUsers(u);
-      setRoles(r);
-      setTeams(t);
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Không tải được danh sách người dùng'));
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    Promise.all([
+      api<UserRow[]>('/users'),
+      api<Role[]>('/roles'),
+    ]).then(([usersData, rolesData]) => {
+      setUsers(usersData);
+      setRoles(rolesData);
+    }).catch(console.error).finally(() => setLoading(false));
+  }, []);
 
-  useEffect(() => { void load(); }, []);
+  const handleSelectUser = (user: UserRow) => {
+    setSelectedUser(user);
+    setSelectedRoleId(user.roleRef?.name || ''); // Lấy roleId thực tế từ API cần map lại
+  };
 
-  function openCreate() {
-    setEditingId(null);
-    const defaultRole = roles.find((r) => !r.isSystem)?.id ?? roles[0]?.id ?? '';
-    setForm({ ...EMPTY_FORM, roleId: defaultRole });
-    setFormOpen(true);
-  }
-
-  function openEdit(u: UserRow) {
-    setEditingId(u.id);
-    setForm({
-      name: u.name, email: u.email, phone: u.phone ?? '', roleId: u.roleId ?? u.roleRef?.id ?? '',
-      teamId: u.teamId ?? '', status: u.status, password: '',
-    });
-    setFormOpen(true);
-  }
-
-  const setField = <K extends keyof UserForm>(key: K, value: UserForm[K]) => setForm((prev) => ({ ...prev, [key]: value }));
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!editingId && form.password.length < 6) return toast.error('Mật khẩu tối thiểu 6 ký tự');
-    if (!form.roleId) return toast.error('Vui lòng chọn vai trò');
-
+  const handleSavePermissions = async () => {
+    if (!selectedUser) return;
     setSaving(true);
     try {
-      const payload = {
-        name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), roleId: form.roleId,
-        teamId: form.teamId || null, status: form.status, ...(form.password ? { password: form.password } : {}),
-      };
-
-      await api(editingId ? `/users/${editingId}` : '/users', {
-        method: editingId ? 'PATCH' : 'POST',
-        body: JSON.stringify(payload),
+      // Gọi API cập nhật role cho user
+      await api(`/users/${selectedUser.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ roleId: selectedRoleId }),
       });
-
-      toast.success(editingId ? 'Đã cập nhật người dùng' : 'Đã thêm người dùng');
-      setFormOpen(false);
-      setEditingId(null);
-      await load();
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Không lưu được người dùng. Vui lòng thử lại.'));
+      toast.success('Đã cập nhật phân quyền cho nhân viên');
+      
+      // Cập nhật lại danh sách
+      setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, role: roles.find(r => r.id === selectedRoleId)?.name ?? u.role } : u));
+    } catch (err: any) {
+      toast.error(err.message || 'Lỗi khi cập nhật quyền');
     } finally {
       setSaving(false);
     }
-  }
-
-  async function remove() {
-    if (!deleteId) return;
-    try {
-      await api(`/users/${deleteId}`, { method: 'DELETE' });
-      toast.success('Đã xóa người dùng');
-      await load();
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Không xóa được người dùng.'));
-    }
-  }
-
-  function displayRole(u: UserRow): string {
-    return u.roleRef?.name ?? roleLabel(u.role);
-  }
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-base font-semibold">Người dùng & phân quyền</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {isAdmin ? 'Thêm thành viên và phân vai trò truy cập.' : 'Chỉ quản trị viên mới thêm, sửa hoặc xóa được người dùng.'}
-          </p>
+    <div className="flex gap-6 h-[600px]">
+      {/* DANH SÁCH NHÂN VIÊN */}
+      <div className="w-1/3 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Danh sách nhân viên</h2>
+          <button className="text-sm text-[#0B6E78] font-medium hover:underline flex items-center gap-1">
+            <Plus size={14} /> Thêm
+          </button>
         </div>
-        {isAdmin && <button onClick={openCreate} className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">Thêm người dùng</button>}
+        
+        <div className="flex-1 overflow-y-auto space-y-2 pr-2">
+          {users.map(user => (
+            <button
+              key={user.id}
+              onClick={() => handleSelectUser(user)}
+              className={`w-full text-left p-4 rounded-xl border transition-all ${
+                selectedUser?.id === user.id 
+                  ? 'border-[#0B6E78]/50 bg-[#0B6E78]/5 shadow-sm' 
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                  <User size={20} />
+                </div>
+                <div>
+                  <p className="font-semibold text-slate-800">{user.name}</p>
+                  <p className="text-xs text-slate-500">{user.email}</p>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <section className="data-panel overflow-x-auto">
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Đang tải…</p>
-        ) : users.length === 0 ? (
-          <EmptyState icon={<User size={40} />} title="Chưa có người dùng" description="Bấm Thêm người dùng để mời thành viên đầu tiên." />
+      {/* CHI TIẾT NHÂN VIÊN & PHÂN QUYỀN */}
+      <div className="flex-1 flex flex-col bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {selectedUser ? (
+          <>
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">{selectedUser.name}</h2>
+                <p className="text-sm text-slate-500">{selectedUser.email}</p>
+              </div>
+              <button
+                onClick={handleSavePermissions}
+                disabled={saving}
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0B6E78] px-4 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-50 transition-all"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu phân quyền'}
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                  <Shield size={16} className="text-[#0B6E78]" /> Vai trò (Role)
+                </label>
+                <select
+                  value={selectedRoleId}
+                  onChange={(e) => setSelectedRoleId(e.target.value)}
+                  className="w-full h-10 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-[#0B6E78]"
+                >
+                  <option value="">-- Chọn vai trò --</option>
+                  {roles.map(r => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500 mt-1">Nhân viên sẽ kế thừa toàn bộ quyền từ vai trò này.</p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                  <Key size={16} className="text-[#0B6E78]" /> Phòng ban
+                </label>
+                <select className="w-full h-10 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-[#0B6E78]">
+                  <option value="">-- Chọn phòng ban --</option>
+                  {/* Map danh sách phòng ban ở đây */}
+                </select>
+              </div>
+            </div>
+          </>
         ) : (
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Người dùng</th>
-                <th className="py-2 pr-3 font-medium">Vai trò</th>
-                <th className="py-2 pr-3 font-medium">Team</th>
-                <th className="py-2 pr-3 font-medium">Điện thoại</th>
-                <th className="py-2 pr-3 font-medium">Trạng thái</th>
-                {isAdmin && <th className="py-2 font-medium" />}
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isSelf = u.email === session?.user.email;
-                return (
-                  <tr key={u.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                    <td className="py-3 pr-3">
-                      <div className="flex items-center gap-3">
-                        <span className="avatar-initials inline-flex size-9 items-center justify-center rounded-full text-xs font-semibold">{initials(u.name)}</span>
-                        <div>
-                          <p className="font-medium">{u.name}</p>
-                          <p className="text-xs text-muted-foreground">{u.email}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 pr-3"><span className="inline-flex rounded-md bg-teal-50 px-2 py-0.5 text-xs font-medium">{displayRole(u)}</span></td>
-                    <td className="py-3 pr-3">{u.team?.name ?? <span className="text-xs italic text-muted-foreground">Chưa xếp</span>}</td>
-                    <td className="py-3 pr-3">{u.phone || '—'}</td>
-                    <td className="py-3 pr-3"><StatusBadge status={u.status} /></td>
-                    {isAdmin && (
-                      <td className="py-3 text-right">
-                        <div className="flex justify-end gap-2">
-                          <button type="button" onClick={() => openEdit(u)} className="h-8 rounded-md border border-input bg-background px-3 text-xs hover:bg-accent">Sửa</button>
-                          {!isSelf && <button type="button" onClick={() => setDeleteId(u.id)} className="h-8 rounded-md border border-input bg-background px-3 text-xs text-destructive hover:bg-red-50">Xóa</button>}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+            <User size={48} className="mb-4 opacity-50" />
+            <p>Chọn một nhân viên để xem chi tiết và phân quyền</p>
+          </div>
         )}
-      </section>
-
-      <Modal isOpen={formOpen} onClose={() => setFormOpen(false)}>
-        <form onSubmit={submit}>
-          <h3 className="mb-4 text-sm font-semibold">{editingId ? 'Sửa người dùng' : 'Thêm người dùng'}</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-medium">Họ tên<Input className="mt-1" required value={form.name} onChange={(e) => setField('name', e.target.value)} /></label>
-            <label className="text-xs font-medium">Email<Input className="mt-1" type="email" required value={form.email} onChange={(e) => setField('email', e.target.value)} /></label>
-            <label className="text-xs font-medium">Điện thoại<Input className="mt-1" value={form.phone} onChange={(e) => setField('phone', e.target.value)} /></label>
-            <label className="text-xs font-medium">{editingId ? 'Mật khẩu mới' : 'Mật khẩu'}<Input className="mt-1" type="password" value={form.password} placeholder={editingId ? 'Để trống nếu không đổi' : 'Tối thiểu 6 ký tự'} onChange={(e) => setField('password', e.target.value)} /></label>
-            <label className="text-xs font-medium">Vai trò
-              <select className={selectCls} value={form.roleId} required onChange={(e) => setField('roleId', e.target.value)}>
-                <option value="" disabled>-- Chọn vai trò --</option>
-                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
-            </label>
-            <label className="text-xs font-medium">Team
-              <select className={selectCls} value={form.teamId} onChange={(e) => setField('teamId', e.target.value)}>
-                <option value="">-- Không thuộc team nào --</option>
-                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </label>
-            <label className="text-xs font-medium">Trạng thái
-              <select className={selectCls} value={form.status} onChange={(e) => setField('status', e.target.value as UserStatus)}>
-                <option value="active">Đang hoạt động</option>
-                <option value="inactive">Ngưng hoạt động</option>
-              </select>
-            </label>
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={() => setFormOpen(false)} className="h-9 rounded-md border px-4 text-sm hover:bg-accent">Hủy</button>
-            <SubmitButton isSaving={saving} label={editingId ? 'Lưu thay đổi' : 'Thêm người dùng'} />
-          </div>
-        </form>
-      </Modal>
-
-      <ConfirmDialog 
-        isOpen={!!deleteId} 
-        onClose={() => setDeleteId(null)} 
-        onConfirm={remove} 
-        title="Xóa Người dùng" 
-        description="Bạn có chắc chắn muốn xóa người dùng này? Thao tác này không thể hoàn tác." 
-      />
+      </div>
     </div>
   );
 }

@@ -3,11 +3,8 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/auth';
-import { toast } from '@/components/ui/toast';
 import { Ticket, Search, Plus, RotateCw, Lock, MessageSquare, MoreHorizontal, Clock, CheckCircle2 } from 'lucide-react';
 import { CreateTicketForm } from './_components/create-ticket-form';
-import { CustomerSelect } from '@/components/shared/customer-select';
-import { Modal } from '@/components/ui/modal';
 
 type TicketRow = {
   id: string;
@@ -23,6 +20,8 @@ type TicketRow = {
   replyCount?: number;
 };
 
+type TeamOption = { id: string; name: string };
+
 const TICKET_TABS = [
   { id: 'all', label: 'Tất cả', icon: Ticket, color: 'gray' },
   { id: 'open', label: 'Đang chờ', icon: Clock, color: 'orange' },
@@ -33,15 +32,18 @@ const TICKET_TABS = [
 export default function TicketsPage() {
   const router = useRouter();
   const [tickets, setTickets] = useState<TicketRow[]>([]);
+  const [teams, setTeams] = useState<TeamOption[]>([]); 
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [departmentFilter, setDepartmentFilter] = useState('');
 
   useEffect(() => {
     loadTickets();
+    api<TeamOption[]>('/teams')
+      .then(res => setTeams(Array.isArray(res) ? res : []))
+      .catch(console.error);
   }, []);
 
   async function loadTickets() {
@@ -67,10 +69,15 @@ export default function TicketsPage() {
         ticket.title.toLowerCase().includes(q.toLowerCase()) ||
         ticket.code.toLowerCase().includes(q.toLowerCase()) ||
         ticket.customer.name.toLowerCase().includes(q.toLowerCase());
+
+      // Lọc theo phòng ban (so sánh tên phòng ban)
+      const matchDept = departmentFilter 
+        ? ticket.department === departmentFilter 
+        : true;
         
-      return matchStatus && matchSearch;
+      return matchStatus && matchSearch && matchDept;
     });
-  }, [tickets, statusFilter, q]);
+  }, [tickets, statusFilter, q, departmentFilter]);
 
   return (
     <div className="flex flex-col h-full bg-slate-50/50">
@@ -130,8 +137,9 @@ export default function TicketsPage() {
             onChange={(e) => setDepartmentFilter(e.target.value)}
           >
             <option value="">Tất cả phòng ban</option>
-            <option value="tech">Phòng Kỹ thuật</option>
-            <option value="sales">Phòng Kinh doanh</option>
+            {teams.map(t => (
+              <option key={t.id} value={t.name}>{t.name}</option>
+            ))}
           </select>
           <button onClick={loadTickets} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">
             <RotateCw size={14} /> Làm mới
@@ -181,7 +189,9 @@ export default function TicketsPage() {
                     <td className="px-4 py-3 font-medium text-slate-700 truncate max-w-[250px]" title={ticket.title}>
                       {ticket.title}
                     </td>
-                    <td className="px-4 py-3 text-slate-500 text-[13px]">{ticket.department || 'Phòng Kỹ thuật'}</td>
+                    <td className="px-4 py-3 text-slate-500 text-[13px]">
+                      {ticket.department || '-'}
+                    </td>
                     <td className="px-4 py-3 text-center">
                       <span className="inline-flex items-center justify-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-600">
                         <MessageSquare size={12} /> {ticket.replyCount ?? 0}
@@ -216,19 +226,17 @@ export default function TicketsPage() {
       </div>
 
       {open && (
-        <>
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-5xl h-[90vh] max-h-[90vh] overflow-hidden rounded-xl shadow-2xl bg-white flex flex-col">
-              <CreateTicketForm
-                onClose={() => setOpen(false)}
-                onSuccess={() => {
-                  setOpen(false);
-                  loadTickets();
-                }}
-              />
-            </div>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-5xl h-[90vh] max-h-[90vh] overflow-hidden rounded-xl shadow-2xl bg-white flex flex-col">
+            <CreateTicketForm
+              onClose={() => setOpen(false)}
+              onSuccess={() => {
+                setOpen(false);
+                loadTickets();
+              }}
+            />
           </div>
-        </>
+        </div>
       )}
     </div>
   );

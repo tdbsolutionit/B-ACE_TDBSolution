@@ -69,9 +69,9 @@ function pushToast(type: string, payload: any, enabled: boolean) {
     if (!msg) { toastBuffers.delete(type); return; }
     if (b.count > 1) {
       const prefix = msg.split(':')[0];
-      toast.info(`${prefix}: ${b.count} mục mới`, { duration: 4000 });
+      toast.info(`${prefix}: ${b.count} mục mới`);
     } else {
-      toast.info(msg, { duration: 4000 });
+      toast.info(msg);
     }
     toastBuffers.delete(type);
   }, 500);

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AuthUser } from '../common/auth';
+import { AuthUser, Roles } from '../common/auth';
 import { CurrentUser } from '../common/current-user.decorator';
 import { TasksService } from './tasks.service';
 import { TaskDto, UpdateTaskDto } from './dto/tasks.dto';
@@ -28,5 +28,12 @@ export class TasksController {
     @Body() dto: UpdateTaskDto,
   ) {
     return this.tasksService.update(user, id, dto);
+  }
+
+  @Get('stats')
+  @Roles('admin')
+  getTaskStats(@CurrentUser() user: AuthUser) {
+    // Tạm thời cho phép admin gọi (role = 'admin')
+    return this.tasksService.getTaskStatsByUser(user.tenantId);
   }
 }
