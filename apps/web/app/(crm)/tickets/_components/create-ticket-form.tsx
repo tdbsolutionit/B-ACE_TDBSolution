@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { api } from '@/lib/auth';
 import { toast } from '@/components/ui/toast';
 import { CustomerSelect } from '@/components/shared/customer-select';
-import { ArrowLeft, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, Paperclip, Send, RotateCcw, RotateCw, Type, MoreHorizontal, Plus } from 'lucide-react';
+import { ArrowLeft, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, Paperclip, Send, RotateCcw, RotateCw, Type, Plus } from 'lucide-react';
 
 interface CreateTicketFormProps {
   onClose: () => void;
@@ -13,18 +13,35 @@ interface CreateTicketFormProps {
 
 type TeamOption = { id: string; name: string };
 
+type UserOption = { id: string; name: string; teamId?: string | null };
+
 export function CreateTicketForm({ onClose, onSuccess }: CreateTicketFormProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [teams, setTeams] = useState<TeamOption[]>([]);
+  const [users, setUsers] = useState<UserOption[]>([]); 
+  
+  // Thêm state để lưu phòng ban đang chọn và nhân viên đang chọn
+  const [selectedDept, setSelectedDept] = useState('');
+  const [assignedTo, setAssignedTo] = useState('');     
+
   const editorRef = useRef<HTMLDivElement>(null);
   const [htmlContent, setHtmlContent] = useState('');
 
   useEffect(() => {
+    // Lấy danh sách phòng ban
     api<TeamOption[]>('/teams')
       .then(res => setTeams(Array.isArray(res) ? res : []))
       .catch(console.error);
+
+    // Lấy danh sách nhân viên (Cần đảm bảo API /users trả về cả trường teamId)
+    api<UserOption[]>('/users')
+      .then(res => setUsers(Array.isArray(res) ? res : []))
+      .catch(console.error);
   }, []);
+
+  // Lọc danh sách nhân viên theo phòng ban đang chọn
+  const filteredUsers = users.filter(u => u.teamId === selectedDept);
 
   const handleCommand = (command: string) => {
     document.execCommand(command, false, undefined);
@@ -49,7 +66,8 @@ export function CreateTicketForm({ onClose, onSuccess }: CreateTicketFormProps) 
           title: String(data.get('title')),
           description: htmlContent || String(data.get('description') || ''),
           priority: 'medium',
-          departmentId: String(data.get('departmentId')) || undefined,
+          departmentId: selectedDept || undefined,
+          assignedTo: assignedTo || undefined, // Gửi ID nhân viên
         }),
       });
       toast.success('Đã gửi ticket thành công');
@@ -76,7 +94,9 @@ export function CreateTicketForm({ onClose, onSuccess }: CreateTicketFormProps) 
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 flex-1 overflow-y-auto space-y-6 min-h-0">
+      <form id="create-ticket-form" onSubmit={handleSubmit} className="p-6 flex-1 overflow-y-auto space-y-6 min-h-0">
+        
+        {/* Hàng 1: Tiêu đề & Phòng ban */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 mb-2">
@@ -91,7 +111,17 @@ export function CreateTicketForm({ onClose, onSuccess }: CreateTicketFormProps) 
               <span className="w-1 h-4 bg-primary rounded-sm"></span>
               Chọn phòng ban <span className="text-red-500">*</span>
             </label>
-            <select name="departmentId" required className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none">
+            {/* Cập nhật sự kiện onChange để lưu selectedDept và reset assignedTo */}
+            <select 
+              name="departmentId" 
+              required 
+              value={selectedDept}
+              onChange={(e) => {
+                setSelectedDept(e.target.value);
+                setAssignedTo(''); // Reset nhân viên khi đổi phòng ban
+              }}
+              className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none"
+            >
               <option value="">Chọn phòng ban...</option>
               {teams.map(t => (
                 <option key={t.id} value={t.id}>{t.name}</option>
@@ -99,6 +129,33 @@ export function CreateTicketForm({ onClose, onSuccess }: CreateTicketFormProps) 
             </select>
           </div>
         </div>
+
+        {/* Hàng 2: Nhân viên phụ trách (Chỉ hiện khi đã chọn phòng ban) */}
+        {selectedDept && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in slide-in-from-top-2 duration-300">
+            <div>
+              <label className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 mb-2">
+                <span className="w-1 h-4 bg-primary rounded-sm"></span>
+                Nhân viên phụ trách
+              </label>
+              <select 
+                value={assignedTo} 
+                onChange={(e) => setAssignedTo(e.target.value)}
+                className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none"
+              >
+                <option value="">-- Chưa phân công --</option>
+                {filteredUsers.length > 0 ? (
+                  filteredUsers.map(u => (
+                    <option key={u.id} value={u.id}>{u.name}</option>
+                  ))
+                ) : (
+                  <option value="" disabled>Phòng ban này chưa có nhân viên</option>
+                )}
+              </select>
+            </div>
+            <div></div>
+          </div>
+        )}
 
         <div>
           <label className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 mb-1">
@@ -171,7 +228,7 @@ export function CreateTicketForm({ onClose, onSuccess }: CreateTicketFormProps) 
       </form>
 
       <div className="p-4 border-t border-slate-200 bg-white flex items-center gap-3 shrink-0">
-        <button type="submit" form="create-ticket-form" onClick={() => {}} disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-colors">
+        <button type="submit" form="create-ticket-form" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-colors">
           <Send size={16} /> {saving ? 'Đang gửi...' : 'Gửi Ticket'}
         </button>
         <button type="button" onClick={onClose} className="inline-flex h-10 items-center justify-center rounded-md border border-slate-300 bg-white px-6 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
