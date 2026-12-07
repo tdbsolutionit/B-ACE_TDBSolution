@@ -22,6 +22,8 @@ export function AddCustomerModal({ open, onClose, onSuccess }: AddCustomerModalP
     type: 'business' as 'individual' | 'business',
     status: 'active' as 'lead' | 'active' | 'inactive',
     sourceName: 'Website', taxCode: '', industry: '',
+    // Thêm state cho PIC
+    contactName: '', contactPhone: '', contactEmail: '', contactDepartment: '', contactNotes: ''
   });
 
   async function handleSubmit(e: React.FormEvent) {
@@ -47,6 +49,11 @@ export function AddCustomerModal({ open, onClose, onSuccess }: AddCustomerModalP
           sourceName: form.sourceName,
           taxCode: form.taxCode,
           industry: form.industry,
+          contactName: form.contactName,
+          contactPhone: form.contactPhone,
+          contactEmail: form.contactEmail,
+          contactDepartment: form.contactDepartment,
+          contactNotes: form.contactNotes,
         }),
       });
       
@@ -57,6 +64,7 @@ export function AddCustomerModal({ open, onClose, onSuccess }: AddCustomerModalP
       setForm({
         name: '', company: '', phone: '', email: '', address: '',
         type: 'business', status: 'active', sourceName: 'Website', taxCode: '', industry: '',
+        contactName: '', contactPhone: '', contactEmail: '', contactDepartment: '', contactNotes: ''
       });
     } catch (err: any) {
       setError(err instanceof Error ? err.message : 'Không lưu được khách hàng');
@@ -73,6 +81,7 @@ export function AddCustomerModal({ open, onClose, onSuccess }: AddCustomerModalP
       </div>
       
       <form onSubmit={handleSubmit} className="space-y-4">
+        {/* ... (Giữ nguyên phần chọn Cá nhân / Doanh nghiệp) ... */}
         <div className="grid grid-cols-2 gap-3">
           <button type="button" onClick={() => setForm({ ...form, type: 'individual' })} className={`rounded-lg border-2 p-3 text-center ${form.type === 'individual' ? 'border-primary bg-primary/5' : 'border-input'}`}>
             <p className="text-sm font-semibold">Cá nhân</p>
@@ -108,6 +117,21 @@ export function AddCustomerModal({ open, onClose, onSuccess }: AddCustomerModalP
             <option value="inactive">Ngừng hoạt động</option>
           </select>
         </div>
+
+        {/* === PHẦN MỚI: THÔNG TIN LIÊN HỆ PIC === */}
+        <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-4 mt-2">
+          <h3 className="text-sm font-semibold">Thông tin liên hệ (PIC)</h3>
+          <div className="grid grid-cols-2 gap-4">
+            <Input placeholder="Tên người liên hệ" value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
+            <Input placeholder="Phòng ban" value={form.contactDepartment} onChange={(e) => setForm({ ...form, contactDepartment: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input placeholder="Số điện thoại PIC" value={form.contactPhone} onChange={(e) => setForm({ ...form, contactPhone: e.target.value })} />
+            <Input placeholder="Email PIC" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
+          </div>
+          <Input placeholder="Ghi chú thêm về PIC" value={form.contactNotes} onChange={(e) => setForm({ ...form, contactNotes: e.target.value })} />
+        </div>
+        {/* ======================================= */}
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
