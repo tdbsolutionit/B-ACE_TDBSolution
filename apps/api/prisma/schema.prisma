@@ -26,6 +26,12 @@ model Tenant {
   quoteNotes   String? @map("quote_notes")
   quoteUnit    String? @default("Gói") @map("quote_unit")
 
+  smtpHost     String? @map("smtp_host")
+  smtpPort     Int?    @map("smtp_port")
+  smtpUser     String? @map("smtp_user")
+  smtpPass     String? @map("smtp_pass")
+  smtpFromName String? @map("smtp_from_name")
+
   integrations  Integration[]
 
   timezone   String   @default("Asia/Ho_Chi_Minh")
@@ -126,6 +132,8 @@ model Customer {
   contactName   String?        @map("contact_name")
   contactPhone  String?        @map("contact_phone")
   contactEmail  String?        @map("contact_email")
+  contactDepartment String?        @map("contact_department")
+  contactNotes      String?        @map("contact_notes")
   type          CustomerType   @default(business)
   status        CustomerStatus @default(lead)
   sourceName    String?        @map("source_name")
@@ -230,6 +238,7 @@ model Quote {
   validUntil    DateTime?     @map("valid_until") @db.Date
   notes         String?
   paymentTerms  Json?
+  discount      Float?        @default(0)
   
   createdBy     String?       @map("created_by")
   createdAt     DateTime      @default(now()) @map("created_at")
@@ -255,6 +264,7 @@ model QuoteItem {
   unit       String @default("")
   quantity   Int    @default(1)
   unitPrice  BigInt @default(0) @map("unit_price")
+  discount   Float  @default(0)
   vat        Float    @default(0)
   total      BigInt @default(0)
   sortOrder  Int    @default(0) @map("sort_order")
