@@ -31,6 +31,10 @@ export class QuoteDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsNumber()
+  discount?: number;
 }
 
 export class QuoteItemDto {
@@ -50,6 +54,10 @@ export class QuoteItemDto {
   @IsOptional()
   @IsNumber()
   vat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  discount?: number;
 }
 
 export class PaymentTermDto {
@@ -78,6 +86,10 @@ export class QuoteItemsDto {
   @IsOptional()
   @IsString()
   productInfo?: string;
+  
+  @IsOptional()
+  @IsNumber()
+  discount?: number; 
 }
 
 export class StatusDto {

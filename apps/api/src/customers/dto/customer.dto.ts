@@ -15,6 +15,8 @@ export class CustomerDto {
   @IsOptional() @IsString() contactName?: string;
   @IsOptional() @IsString() contactPhone?: string;
   @IsOptional() @IsString() contactEmail?: string;
+  @IsOptional() @IsString() contactDepartment?: string;
+  @IsOptional() @IsString() contactNotes?: string;
 
   @IsOptional()
   @IsIn(['personal', 'business', 'individual'])
@@ -41,6 +43,8 @@ export class CustomerPatchDto {
   @IsOptional() @IsString() contactName?: string;
   @IsOptional() @IsString() contactPhone?: string;
   @IsOptional() @IsString() contactEmail?: string;
+  @IsOptional() @IsString() contactDepartment?: string;
+  @IsOptional() @IsString() contactNotes?: string;
 
   @IsOptional()
   @IsIn(['personal', 'business', 'individual'])
