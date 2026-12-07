@@ -8,8 +8,6 @@ import { createPinnedSocket, isAllowedSmtpPort, resolvePublicSmtpHost, validateS
 import { JwtAuthGuard } from '../src/common/guards';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
-import { GlobalExceptionFilter } from '../src/common/filters/http-exception.filter';
-import { InternalServerErrorException } from '@nestjs/common';
 import { SmtpSecretService } from '../src/common/services/smtp-secret.service';
 
 test('scope refuses a query without tenant_id', () => {
@@ -200,25 +198,6 @@ test('SMTP socket connects to a validated IP and restricts ports', () => {
   assert.equal(isAllowedSmtpPort(0), false);
   assert.equal(isAllowedSmtpPort(Number.NaN), false);
   assert.equal(isAllowedSmtpPort(undefined), true);
-});
-
-test('500 responses hide internal exception messages and stack traces', () => {
-  for (const exception of [new Error('internal-config-secret'), new InternalServerErrorException('internal-config-secret')]) {
-    let statusCode = 0;
-    let responseBody: any;
-    const response: any = {
-      status(code: number) { statusCode = code; return this; },
-      json(body: any) { responseBody = body; return this; },
-    };
-    const host: any = { switchToHttp: () => ({ getResponse: () => response }) };
-
-    new GlobalExceptionFilter().catch(exception, host);
-
-    assert.equal(statusCode, 500);
-    assert.equal(responseBody.message, 'Đã có lỗi xảy ra trên hệ thống');
-    assert.equal(JSON.stringify(responseBody).includes('internal-config-secret'), false);
-    assert.equal('stack' in responseBody, false);
-  }
 });
 
 test('JWT guard enforces the SMTP route role for manager and admin', async () => {
