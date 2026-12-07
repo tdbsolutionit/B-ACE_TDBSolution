@@ -587,4 +587,9 @@ model IntegrationLog {
   integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
 
   @@map("integration_logs")
-}
+}  smtpHost String? @map("smtp_host")
+  smtpPort Int?    @map("smtp_port")
+  smtpUser String? @map("smtp_user")
+  smtpPass String? @map("smtp_pass")
+  smtpFromName String? @map("smtp_from_name")
+
