@@ -56,3 +56,24 @@ test('user creation generates a one-time temporary password when omitted', async
 test('only admins can call the endpoint that returns the temporary password', () => {
   assert.deepEqual(Reflect.getMetadata(ROLES_KEY, UsersController.prototype.create), ['admin']);
 });
+
+test('user creation response is not cacheable', async () => {
+  const headers: Record<string, string> = {};
+  const response = {
+    setHeader: (name: string, value: string) => { headers[name] = value; },
+  };
+  const controller = new UsersController({
+    create: async () => ({ id: 'new-user-id' }),
+  } as any);
+
+  await controller.create({
+    sub: 'admin-id',
+    tenantId: 'tenant-id',
+    role: 'admin',
+    email: 'admin@example.test',
+    name: 'Admin',
+    tokenVersion: 1,
+  }, {} as any, response as any);
+
+  assert.equal(headers['Cache-Control'], 'no-store');
+});
