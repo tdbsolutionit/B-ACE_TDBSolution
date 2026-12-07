@@ -1,10 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as bcrypt from 'bcryptjs';
 import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
-import { AuthService } from '../src/auth/auth.service';
 import { Reflector } from '@nestjs/core';
+import { AuthService } from '../src/auth/auth.service';
 import { ROLES_KEY, type AuthUser } from '../src/common/auth';
 import { JwtAuthGuard } from '../src/common/guards';
 import { RolesController } from '../src/roles/roles.controller';
@@ -372,8 +373,8 @@ test('editing only a name leaves the existing refresh token usable', async () =>
   assert.equal(fixture.record.hashedRefreshToken, fixture.originalHash);
   const originalJwtSecret = process.env.JWT_SECRET;
   const originalRefreshSecret = process.env.JWT_REFRESH_SECRET;
-  process.env.JWT_SECRET = 'test-only-access-secret';
-  process.env.JWT_REFRESH_SECRET = 'test-only-refresh-secret';
+  process.env.JWT_SECRET = randomBytes(32).toString('hex');
+  process.env.JWT_REFRESH_SECRET = randomBytes(32).toString('hex');
   try {
     const result = await fixture.auth.refreshTokens(
       fixture.record.id,

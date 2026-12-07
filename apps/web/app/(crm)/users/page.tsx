@@ -22,18 +22,14 @@ export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [nextRole, setNextRole] = useState('sales');
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
 
   function load() {
     return api<UserRow[]>('/users').then(setRows);
   }
-
-  useEffect(() => {
-    load().catch((err: Error) => setError(err.message));
-  }, []);
 
   const visible = rows.filter((row) => {
     const blob = `${row.name} ${row.email}`.toLowerCase();
@@ -42,14 +38,20 @@ export default function UsersPage() {
 
   async function addUser(event: FormEvent) {
     event.preventDefault();
-    await api('/users', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, role: nextRole, password: 'password' }),
-    });
-    setOpen(false);
-    setName('');
-    setEmail('');
-    await load();
+      try {
+        const created = await api<{ temporaryPassword?: string }>('/users', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, role: nextRole }),
+        });
+        setTemporaryPassword(created.temporaryPassword ?? null);
+        setOpen(false);
+        setName('');
+        setEmail('');
+        await load();
+
+      } catch (err) {
+
+      }
   }
 
   return (
@@ -57,11 +59,10 @@ export default function UsersPage() {
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-[28px] font-bold">Người dùng</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">Quản lý tài khoản và phân quyền hệ thống. Mật khẩu mặc định là password.</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">Quản lý tài khoản và phân quyền hệ thống. Mật khẩu tạm thời được tạo tự động và hiển thị cho quản trị viên một lần.</p>
         </div>
         <Button onClick={() => setOpen(true)}><UserPlus size={16} /> Thêm người dùng</Button>
       </div>
-      {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
       <div className="mb-5 flex flex-wrap gap-3">
         <Input className="max-w-sm" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm theo tên, email..." />
         <select className="crm-select" value={role} onChange={(event) => setRole(event.target.value)}>
@@ -112,9 +113,7 @@ export default function UsersPage() {
           <div className="modal-backdrop" onClick={() => setOpen(false)} />
           <form
             className="modal-card"
-            onSubmit={(event) =>
-              addUser(event).catch((err: Error) => setError(err.message))
-            }
+            onSubmit={addUser}
           >
             <h2 className="text-lg font-semibold">Thêm người dùng</h2>
 
@@ -198,6 +197,24 @@ export default function UsersPage() {
             </div>
           </form>
         </>
+      )}
+      {temporaryPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="temporary-password-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 id="temporary-password-title" className="text-lg font-semibold">Mật khẩu tạm thời</h2>
+            <p className="mt-2 text-sm text-slate-600">Hãy sao chép và chuyển mật khẩu này an toàn cho người dùng. Mật khẩu sẽ không được hiển thị lại.</p>
+            <input
+              aria-label="Mật khẩu tạm thời"
+              readOnly
+              value={temporaryPassword}
+              onFocus={(event) => event.currentTarget.select()}
+              className="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+            />
+            <div className="mt-5 flex justify-end">
+              <Button onClick={() => setTemporaryPassword(null)}>Đã sao chép, đóng</Button>
+            </div>
+          </section>
+        </div>
       )}
     </>
   );
