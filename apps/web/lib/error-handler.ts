@@ -1,4 +1,5 @@
 import { toast } from '@/components/ui/toast';
+import { ApiError } from './auth';
 
 export function handleApiError(error: any) {
   console.error("Chi tiết lỗi:", error);
@@ -7,24 +8,24 @@ export function handleApiError(error: any) {
     return toast.error('Mất kết nối đến máy chủ. Vui lòng kiểm tra mạng!');
   }
 
-  try {
-    const parsed = JSON.parse(error.message);
+  if (error instanceof ApiError) {
+    const status = error.status;
+    const data: any = error.data;
+    let serverMessage = error.message;
     
-    if (parsed.statusCode === 400) {
-      const msg = Array.isArray(parsed.message) ? parsed.message[0] : parsed.message;
-      return toast.error(`Dữ liệu không hợp lệ: ${msg}`);
+    if (Array.isArray(data?.message)) {
+      serverMessage = data.message[0];
     }
-    if (parsed.statusCode === 403) {
-      return toast.error('Bạn không có quyền thực hiện thao tác này!');
-    }
-    if (parsed.statusCode === 404) {
-      return toast.error('Dữ liệu không tồn tại hoặc đã bị xóa!');
-    }
-    if (parsed.statusCode >= 500) {
-      return toast.error('Hệ thống đang bảo trì. Vui lòng thử lại sau!');
-    }
-    return toast.error(parsed.message || 'Đã có lỗi xảy ra.');
-  } catch {
-    return toast.error(error.message || 'Đã có lỗi xảy ra. Vui lòng thử lại.');
+
+    if (status === 400) return toast.error(`Dữ liệu không hợp lệ: ${serverMessage}`);
+    if (status === 401) return toast.error('Phiên đăng nhập hết hạn.');
+    if (status === 403) return toast.error('Bạn không có quyền thực hiện thao tác này!');
+    if (status === 404) return toast.error('Dữ liệu không tồn tại hoặc đã bị xóa!');
+    if (status === 409) return toast.error(serverMessage || 'Dữ liệu đã tồn tại!');
+    if (status >= 500) return toast.error('Hệ thống đang bảo trì. Vui lòng thử lại sau!');
+    
+    return toast.error(serverMessage || 'Đã có lỗi xảy ra.');
   }
+
+  return toast.error(error?.message || 'Đã có lỗi xảy ra. Vui lòng thử lại.');
 }

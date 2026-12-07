@@ -128,7 +128,7 @@ export function Header({
               <Link href="/tai-khoan" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
                 <UserIcon size={14} /> Tài khoản của tôi
               </Link>
-              <Link href="/cai-dat" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
+              <Link href="/settings" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
                 <Settings size={14} /> Cài đặt
               </Link>
               <button 
