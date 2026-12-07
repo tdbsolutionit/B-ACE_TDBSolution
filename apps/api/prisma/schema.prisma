@@ -26,6 +26,12 @@ model Tenant {
   quoteNotes   String? @map("quote_notes")
   quoteUnit    String? @default("Gói") @map("quote_unit")
 
+  smtpHost String? @map("smtp_host")
+  smtpPort Int?    @map("smtp_port")
+  smtpUser String? @map("smtp_user")
+  smtpPass String? @map("smtp_pass")
+  smtpFromName String? @map("smtp_from_name")
+
   integrations  Integration[]
 
   timezone   String   @default("Asia/Ho_Chi_Minh")
@@ -47,8 +53,7 @@ model Tenant {
   messages      Message[]
   roles         Role[]
   teams         Team[]
-
-  tickets Ticket[]
+  tickets       Ticket[]
 
   @@map("tenants")
 }
@@ -111,34 +116,36 @@ model Stage {
 }
 
 model Customer {
-  id            String         @id @default(uuid())
-  tenantId      String         @map("tenant_id")
-  odooPartnerId String?        @unique @map("odoo_partner_id")
-  code          String?
-  shortCode     String?        @map("short_code")
-  name          String
-  company       String?
-  phone         String?
-  email         String?
-  address       String?
-  taxCode       String?        @map("tax_code")
-  industry      String?
-  contactName   String?        @map("contact_name")
-  contactPhone  String?        @map("contact_phone")
-  contactEmail  String?        @map("contact_email")
-  type          CustomerType   @default(business)
-  status        CustomerStatus @default(lead)
-  sourceName    String?        @map("source_name")
-  assignedTo    String?        @map("assigned_to")
-  notes         String?
-  createdBy     String?        @map("created_by")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  opportunities Opportunity[]
-  quotes        Quote[]
-  projectFiles  ProjectFile[]
-  tickets       Ticket[]
+  id                String         @id @default(uuid())
+  tenantId          String         @map("tenant_id")
+  odooPartnerId     String?        @unique @map("odoo_partner_id")
+  code              String?
+  shortCode         String?        @map("short_code")
+  name              String
+  company           String?
+  phone             String?
+  email             String?
+  address           String?
+  taxCode           String?        @map("tax_code")
+  industry          String?
+  contactName       String?        @map("contact_name")
+  contactPhone      String?        @map("contact_phone")
+  contactEmail      String?        @map("contact_email")
+  contactDepartment String?        @map("contact_department")
+  contactNotes      String?        @map("contact_notes")
+  type              CustomerType   @default(business)
+  status            CustomerStatus @default(lead)
+  sourceName        String?        @map("source_name")
+  assignedTo        String?        @map("assigned_to")
+  notes             String?
+  createdBy         String?        @map("created_by")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  opportunities     Opportunity[]
+  quotes            Quote[]
+  projectFiles      ProjectFile[]
+  tickets           Ticket[]
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -150,7 +157,7 @@ model Customer {
 model Opportunity {
   id                String            @id @default(uuid())
   tenantId          String            @map("tenant_id")
-  code              String? // Mã dự án (ví dụ: 20240124-0101_Z751_Mua hàng 20 bộ treo xe)
+  code              String?           
   name              String
   customerId        String            @map("customer_id")
   stageId           String            @map("stage_id")
@@ -230,6 +237,7 @@ model Quote {
   validUntil    DateTime?     @map("valid_until") @db.Date
   notes         String?
   paymentTerms  Json?
+  discount      Float?        @default(0) 
   
   createdBy     String?       @map("created_by")
   createdAt     DateTime      @default(now()) @map("created_at")
@@ -255,7 +263,8 @@ model QuoteItem {
   unit       String @default("")
   quantity   Int    @default(1)
   unitPrice  BigInt @default(0) @map("unit_price")
-  vat        Float    @default(0)
+  discount   Float  @default(0)
+  vat        Float  @default(0)
   total      BigInt @default(0)
   sortOrder  Int    @default(0) @map("sort_order")
   quote      Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
@@ -587,9 +596,4 @@ model IntegrationLog {
   integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
 
   @@map("integration_logs")
-}  smtpHost String? @map("smtp_host")
-  smtpPort Int?    @map("smtp_port")
-  smtpUser String? @map("smtp_user")
-  smtpPass String? @map("smtp_pass")
-  smtpFromName String? @map("smtp_from_name")
-
+}

@@ -148,6 +148,7 @@ export class QuotesService {
     if (!lines.length) throw new BadRequestException('Cần ít nhất một hạng mục');
     
     return this.prisma.withTenant(user.tenantId, async (tx) => {
+      // 1. Tìm báo giá hiện tại
       const quote = await tx.quote.findFirstOrThrow({
         where: scope(user.tenantId, {
           id,
@@ -155,14 +156,18 @@ export class QuotesService {
         }),
       });
       
+      // 2. Tính toán lại từng hạng mục (đã bao gồm chiết khấu)
       const clean = dto.items
         .map((item, index) => {
           const quantity = Math.max(0, item.quantity);
           const unitPrice = Math.round(Math.max(0, item.unitPrice));
           const vat = Math.max(0, item.vat || 0);
+          const discount = Math.max(0, item.discount || 0); // Chiết khấu của hạng mục
+          
           const subTotal = quantity * unitPrice;
           const vatAmount = subTotal * (vat / 100);
-          const total = subTotal + vatAmount;
+          // Công thức tính tổng: (Số lượng * Đơn giá) + VAT - Chiết khấu
+          const total = subTotal + vatAmount - discount; 
 
           return {
             tenantId: user.tenantId,
@@ -173,27 +178,35 @@ export class QuotesService {
             quantity,
             unitPrice,
             vat,
+            discount,
             total,
             sortOrder: index + 1,
           };
         })
         .filter((item) => item.moduleName);
         
-      const totalAmount = clean.reduce((sum, item) => sum + item.total, 0);
-      
+      // 3. Tính tổng tiền của toàn bộ báo giá (áp dụng chiết khấu tổng)
+      const itemsTotal = clean.reduce((sum, item) => sum + item.total, 0);
+      const globalDiscount = Math.max(0, dto.discount || 0); 
+      const finalTotalAmount = Math.max(0, itemsTotal - globalDiscount);
+
+      // 4. Xóa các hạng mục cũ và thêm mới
       await tx.quoteItem.deleteMany({ where: { quoteId: quote.id, tenantId: user.tenantId } });
       await tx.quoteItem.createMany({ data: clean });
       
+      // 5. Cập nhật lại thông tin báo giá (bao gồm chiết khấu tổng, điều khoản, productInfo)
       const updated: any = await tx.quote.update({
         where: { id: quote.id },
         data: {
           scenario: 'custom',
-          paymentTerms: (dto.paymentTerms || []) as any,
+          discount: globalDiscount, // Lưu chiết khấu tổng vào Quote
+          paymentTerms: (dto.paymentTerms || []) as any, // Đã khớp với PaymentTermDto
           productInfo: dto.productInfo || '',
         },
         include: { items: { orderBy: { sortOrder: 'asc' } } },
       });
       
+      // 6. Ghi log hoạt động
       await logActivity(tx, user, {
         type: 'note',
         subject: 'Cập nhật hạng mục báo giá',
@@ -202,9 +215,11 @@ export class QuotesService {
         relatedId: quote.opportunityId ?? undefined,
       });
       
+      // 7. Trả về kết quả
       return {
         id: updated.id,
-        totalAmount: totalAmount,
+        totalAmount: finalTotalAmount, // Trả về tổng tiền đã trừ chiết khấu tổng
+        globalDiscount: updated.discount,
         paymentTerms: updated.paymentTerms,
         productInfo: updated.productInfo,
         items: updated.items.map((item: any) => ({
@@ -213,6 +228,7 @@ export class QuotesService {
           quantity: item.quantity,
           unitPrice: Number(item.unitPrice),
           vat: item.vat,
+          discount: item.discount, // Trả về chiết khấu của từng hạng mục
           total: Number(item.total),
         })),
       };
