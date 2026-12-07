@@ -2,19 +2,56 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/auth';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { EmailService } from '../common/services/email.service';
+import { SmtpSecretService } from '../common/services/smtp-secret.service';
+
+const tenantProfileSelect = {
+  id: true,
+  name: true,
+  slug: true,
+  taxCode: true,
+  email: true,
+  phone: true,
+  website: true,
+  address: true,
+  logoUrl: true,
+  bankName: true,
+  bankAccount: true,
+  bankOwner: true,
+  smtpHost: true,
+  smtpPort: true,
+  smtpUser: true,
+  smtpPass: true,
+  smtpFromName: true,
+  directorName: true,
+  quoteTerms: true,
+  quoteNotes: true,
+  quoteUnit: true,
+  timezone: true,
+  currency: true,
+  language: true,
+  dateFormat: true,
+} as const;
+
+function publicTenantProfile<T extends { smtpPass?: string | null }>(tenant: T) {
+  const { smtpPass, ...profile } = tenant;
+  return { ...profile, smtpPassSet: Boolean(smtpPass) };
+}
 
 @Injectable()
 export class TenantsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly emailService: EmailService,
+    private readonly smtpSecrets: SmtpSecretService,
+  ) {}
 
   async getProfile(user: AuthUser) {
-    return this.prisma.tenant.findUniqueOrThrow({
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({
       where: { id: user.tenantId },
-      select: {
-        id: true, name: true, slug: true, taxCode: true, email: true, phone: true,
-        website: true, address: true, logoUrl: true, bankName: true, bankAccount: true, bankOwner: true
-      }
+      select: tenantProfileSelect,
     });
+    return publicTenantProfile(tenant);
   }
 
   async updateProfile(user: AuthUser, dto: UpdateTenantDto) {
@@ -23,7 +60,16 @@ export class TenantsService {
       throw new ForbiddenException('Chỉ quản trị viên mới có quyền cập nhật thông tin công ty');
     }
 
-    return this.prisma.tenant.update({
+    const existing = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: user.tenantId },
+      select: { smtpPass: true },
+    });
+    const suppliedSmtpPass = dto.smtpPass?.trim();
+    const smtpPassToStore = suppliedSmtpPass
+      ? this.smtpSecrets.encrypt(suppliedSmtpPass)
+      : this.smtpSecrets.encryptIfNeeded(existing.smtpPass);
+
+    const tenant = await this.prisma.tenant.update({
       where: { id: user.tenantId },
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
@@ -44,7 +90,42 @@ export class TenantsService {
         ...(dto.currency !== undefined ? { currency: dto.currency.trim() } : {}), 
         ...(dto.language !== undefined ? { language: dto.language.trim() } : {}), 
         ...(dto.dateFormat !== undefined ? { dateFormat: dto.dateFormat.trim() } : {}), 
+        ...(dto.smtpHost !== undefined ? { smtpHost: dto.smtpHost.trim() } : {}),
+        ...(dto.smtpPort !== undefined ? { smtpPort: dto.smtpPort } : {}),
+        ...(dto.smtpUser !== undefined ? { smtpUser: dto.smtpUser.trim() } : {}),
+        ...(dto.smtpFromName !== undefined ? { smtpFromName: dto.smtpFromName.trim() } : {}),
+        ...(smtpPassToStore !== undefined ? { smtpPass: smtpPassToStore } : {}),
+      },
+      select: tenantProfileSelect,
+    });
+    return publicTenantProfile(tenant);
+  }
+
+  async testEmail(user: AuthUser, dto: Partial<UpdateTenantDto>) {
+    this.assertAdmin(user);
+
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: user.tenantId },
+      select: {
+        smtpHost: true,
+        smtpPort: true,
+        smtpUser: true,
+        smtpPass: true,
+        smtpFromName: true,
       },
     });
+
+    return this.emailService.testConnection({
+      ...tenant,
+      ...(dto.smtpUser?.trim() ? { smtpUser: dto.smtpUser.trim() } : {}),
+      ...(dto.smtpPass?.trim() ? { smtpPass: dto.smtpPass.trim() } : {}),
+      ...(dto.smtpFromName?.trim() ? { smtpFromName: dto.smtpFromName.trim() } : {}),
+    });
+  }
+
+  private assertAdmin(user: AuthUser) {
+    if (user.role?.toLowerCase() !== 'admin') {
+      throw new ForbiddenException('Chỉ quản trị viên mới có quyền cấu hình email');
+    }
   }
 }
