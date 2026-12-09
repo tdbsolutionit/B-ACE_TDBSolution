@@ -13,7 +13,7 @@ import { SubmitButton } from '@/components/ui/submit-button';
 import { StatusBadge } from '@/components/shared/badges';
 import { RichTextEditor } from '@/components/shared/rich-text-editor';
 
-type Line = { id?: string; moduleName: string; unit?: string; quantity: number; unitPrice: number; vat?: number; total?: number };
+type Line = { id?: string; moduleName: string; unit?: string; quantity: number; unitPrice: number; vat?: number; discount?: number; total?: number };
 type PaymentTerm = { name: string; percentage: number; condition: string };
 
 type Quote = {
@@ -23,6 +23,7 @@ type Quote = {
   status: string;
   createdAt?: string;
   totalAmount: number;
+  discount?: number;
   productInfo?: string;
   customer: {
     name: string; code?: string | null; shortCode?: string | null; company?: string | null; address?: string | null;
@@ -42,6 +43,7 @@ export default function QuoteDetailPage() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [productInfo, setProductInfo] = useState('');
+  const [globalDiscount, setGlobalDiscount] = useState(0);
   const [paymentTerms, setPaymentTerms] = useState<PaymentTerm[]>([
     { name: 'Đợt 1', percentage: 50, condition: 'Thanh toán trong vòng 07 ngày khi ký hợp đồng.' },
     { name: 'Đợt 2', percentage: 50, condition: 'Thanh toán trong vòng 07 ngày sau khi có biên bản nghiệm thu.' }
@@ -53,6 +55,7 @@ export default function QuoteDetailPage() {
     return api<Quote>(`/quotes/${params.id}`).then((row) => {
       setQuote(row);
       setProductInfo(row.productInfo || '');
+      setGlobalDiscount(Number(row.discount) || 0);
       const items = (row.items || []).map((item) => ({
         id: item.id,
         moduleName: item.moduleName,
@@ -60,6 +63,7 @@ export default function QuoteDetailPage() {
         quantity: Number(item.quantity) || 1,
         unitPrice: Number(item.unitPrice) || 0,
         vat: Number(item.vat) || 0,
+        discount: Number(item.discount) || 0,
       }));
       setLines(items.length ? items : [{ moduleName: 'Hạng mục', quantity: 1, unitPrice: Number(row.totalAmount) || 0, vat: 0 }]);
       
@@ -97,14 +101,17 @@ export default function QuoteDetailPage() {
             quantity: Number(line.quantity) || 0,
             unitPrice: Number(line.unitPrice) || 0,
             vat: Number(line.vat) || 0,
+            discount: Number(line.discount) || 0,
           })),
           paymentTerms: paymentTerms,
           productInfo: productInfo,
+          discount: globalDiscount,
         }),
       });
-      setQuote((current) => current ? { ...current, ...updated, items: updated.items } : current);
+      setQuote((current) => current ? { ...current, ...updated, discount: Number((updated as Quote & { globalDiscount?: number }).globalDiscount) || 0, items: updated.items } : current);
 
       setProductInfo(updated.productInfo || '');
+      setGlobalDiscount(Number((updated as Quote & { globalDiscount?: number }).globalDiscount) || 0);
       if (updated.paymentTerms) {
         setPaymentTerms(updated.paymentTerms);
       }
@@ -116,11 +123,35 @@ export default function QuoteDetailPage() {
     }
   }
 
-  const price = lines.reduce((sum, line) => {
+  const subtotal = lines.reduce((sum, line) => {
+    const lineSubtotal = (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0);
+    return sum + lineSubtotal;
+  }, 0);
+  const vatTotal = lines.reduce((sum, line) => {
     const subTotal = (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0);
     const vatAmount = subTotal * ((Number(line.vat) || 0) / 100);
-    return sum + subTotal + vatAmount;
+    return sum + vatAmount;
   }, 0);
+  const lineDiscountTotal = lines.reduce((sum, line) => sum + (Number(line.discount) || 0), 0);
+  const beforeGlobalDiscount = Math.max(0, subtotal + vatTotal - lineDiscountTotal);
+  const price = Math.max(0, beforeGlobalDiscount - (Number(globalDiscount) || 0));
+  const paymentPercentageTotal = paymentTerms.reduce((sum, term) => sum + (Number(term.percentage) || 0), 0);
+  const paymentTermsValid = paymentTerms.length === 0 || (paymentTerms.every((term) => Number.isFinite(Number(term.percentage)) && Number(term.percentage) >= 0 && Number(term.percentage) <= 100) && Math.abs(paymentPercentageTotal - 100) < 0.01);
+  const discountValid = Number.isFinite(Number(globalDiscount)) && Number(globalDiscount) >= 0 && Number(globalDiscount) <= beforeGlobalDiscount
+    && lines.every((line) => Number(line.discount || 0) >= 0 && Number(line.discount || 0) <= (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0) * (1 + (Number(line.vat) || 0) / 100));
+  const linesValid = lines.length > 0 && lines.every((line) => line.moduleName.trim() && Number.isFinite(Number(line.quantity)) && Number(line.quantity) >= 0 && Number.isFinite(Number(line.unitPrice)) && Number(line.unitPrice) >= 0 && Number.isFinite(Number(line.vat)) && Number(line.vat) >= 0 && Number(line.vat) <= 100);
+
+  function allocateRemainingPayment() {
+    if (!paymentTerms.length) {
+      setPaymentTerms([{ name: 'Đợt 1', percentage: 100, condition: 'Thanh toán theo thỏa thuận.' }]);
+      return;
+    }
+    const remaining = Math.max(0, 100 - paymentPercentageTotal);
+    const lastIndex = paymentTerms.length - 1;
+    setPaymentTerms((current) => current.map((term, index) => index === lastIndex
+      ? { ...term, percentage: Math.round((Number(term.percentage) + remaining) * 100) / 100 }
+      : term));
+  }
 
   const updateTerm = (index: number, field: keyof PaymentTerm, value: string | number) => {
     setPaymentTerms(current => current.map((term, i) => i === index ? { ...term, [field]: value } : term));
@@ -166,9 +197,10 @@ export default function QuoteDetailPage() {
             <Plus size={14} /> Thêm dòng
           </button>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 overflow-x-auto">
           {lines.map((line, index) => (
-            <div key={line.id || index} className="grid grid-cols-[1fr_70px_60px_130px_70px_36px] gap-2 items-center">
+            <div key={line.id || index} className="grid min-w-[920px] grid-cols-[minmax(180px,1fr)_70px_60px_120px_70px_100px_36px] gap-2 items-center">
+              <span className="sr-only">Dòng hàng {index + 1}</span>
               <input value={line.moduleName} onChange={(event) => updateLine(setLines, index, { moduleName: event.target.value })} className="h-10 rounded-md border border-input px-3 text-sm" placeholder="Tên hạng mục" />
               <input value={line.unit || ''} onChange={(event) => updateLine(setLines, index, { unit: event.target.value })} className="h-10 rounded-md border border-input px-3 text-sm text-center" placeholder="Đơn vị" />
               <input type="number" min={0} value={line.quantity} onChange={(event) => updateLine(setLines, index, { quantity: Number(event.target.value) })} className="h-10 rounded-md border border-input px-3 text-sm text-center" placeholder="SL" />
@@ -190,17 +222,25 @@ export default function QuoteDetailPage() {
                 <span className="absolute right-2 top-3 text-xs text-muted-foreground">%</span>
               </div>
 
+              <CurrencyInput key={`discount-${line.id || index}`} name={`discount-${index}`} defaultValue={line.discount || 0} onChange={(val) => updateLine(setLines, index, { discount: Number(val) || 0 })} placeholder="Chiết khấu" />
+
               <button type="button" className="inline-flex items-center justify-center text-muted-foreground hover:text-destructive h-10" onClick={() => setLines((current) => current.filter((_, item) => item !== index))}>
                 <Trash2 size={15} />
               </button>
             </div>
           ))}
         </div>
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border pt-4">
-          <div className="flex w-full items-center justify-between">
-            <span className="text-sm font-medium text-muted-foreground">Tổng cộng (Đã bao gồm VAT):</span>
-            <p className="text-lg font-semibold text-primary">{vnd(price)}</p>
-          </div>
+        <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-4">
+          <FinancialMetric label="Tiền hàng" value={subtotal} />
+          <FinancialMetric label="VAT tạm tính" value={vatTotal} />
+          <FinancialMetric label="Chiết khấu từng dòng" value={lineDiscountTotal} />
+          <div className="rounded-lg bg-primary/5 p-3"><p className="text-xs text-muted-foreground">Khách cần thanh toán</p><p className="mt-1 text-lg font-bold text-primary">{vnd(price)}</p></div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/20 p-3">
+          <label htmlFor="quote-global-discount" className="text-sm font-medium">Chiết khấu toàn báo giá</label>
+          <CurrencyInput key="quote-global-discount" name="quote-global-discount" defaultValue={globalDiscount} onChange={(value) => setGlobalDiscount(Number(value) || 0)} placeholder="Số tiền" />
+          <span className="text-xs text-muted-foreground">Giới hạn tối đa: {vnd(beforeGlobalDiscount)}</span>
+          {!discountValid && <span role="alert" className="text-xs font-medium text-destructive">Chiết khấu không hợp lệ hoặc vượt giá trị còn lại.</span>}
         </div>
       </section>
 
@@ -221,6 +261,8 @@ export default function QuoteDetailPage() {
       <section className="data-panel mb-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Điều khoản thanh toán</h2>
+          <div className="flex gap-2">
+          <button type="button" onClick={allocateRemainingPayment} className="inline-flex h-8 items-center gap-1 rounded-md border px-3 text-xs hover:bg-accent">Cân đủ 100%</button>
           <button 
             type="button" 
             onClick={() => setPaymentTerms([...paymentTerms, { name: `Đợt ${paymentTerms.length + 1}`, percentage: 0, condition: '' }])} 
@@ -228,6 +270,7 @@ export default function QuoteDetailPage() {
           >
             <Plus size={14} /> Thêm đợt
           </button>
+          </div>
         </div>
         <div className="space-y-3">
           {paymentTerms.map((term, index) => (
@@ -256,6 +299,7 @@ export default function QuoteDetailPage() {
                 className="h-10 flex-1 rounded-md border border-input px-3 text-sm" 
                 placeholder="Điều kiện thanh toán (VD: Sau khi ký hợp đồng...)" 
               />
+              <span className="w-32 pt-2 text-right text-xs font-medium text-muted-foreground">{vnd(price * (Number(term.percentage) || 0) / 100)}</span>
               <button 
                 type="button" 
                 className="inline-flex h-10 items-center justify-center text-muted-foreground hover:text-destructive px-2" 
@@ -266,9 +310,13 @@ export default function QuoteDetailPage() {
             </div>
           ))}
         </div>
+        <div className={`mt-4 rounded-lg p-3 text-sm ${paymentTermsValid ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span>Tổng phân bổ: <strong>{paymentPercentageTotal.toFixed(2)}%</strong></span><span>Còn lại: <strong>{(100 - paymentPercentageTotal).toFixed(2)}%</strong></span><span>Tổng giá trị lịch thanh toán: <strong>{vnd(paymentTerms.reduce((sum, term) => sum + price * (Number(term.percentage) || 0) / 100, 0))}</strong></span></div>
+          {!paymentTermsValid && <p role="alert" className="mt-2 text-xs">Tỷ lệ các đợt phải cộng đúng 100% và mỗi đợt từ 0 đến 100%.</p>}
+        </div>
         
         <div className="mt-4 flex items-center justify-end gap-3 border-t border-border pt-4">
-          <SubmitButton isSaving={saving} label="Lưu hạng mục & Điều khoản" onClick={saveLines} />
+          <SubmitButton isSaving={saving} label="Lưu hạng mục & Điều khoản" onClick={saveLines} disabled={!linesValid || !paymentTermsValid || !discountValid} />
         </div>
       </section>
     </>
@@ -277,4 +325,8 @@ export default function QuoteDetailPage() {
 
 function updateLine(setLines: React.Dispatch<React.SetStateAction<Line[]>>, index: number, patch: Partial<Line>) {
   setLines((current) => current.map((line, item) => (item === index ? { ...line, ...patch } : line)));
+}
+
+function FinancialMetric({ label, value }: { label: string; value: number }) {
+  return <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-semibold">{vnd(value)}</p></div>;
 }
