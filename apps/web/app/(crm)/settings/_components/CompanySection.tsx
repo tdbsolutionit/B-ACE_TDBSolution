@@ -70,7 +70,7 @@ export function CompanySection({ form, errors, onChange, onLogoUpload, uploading
                         )}
                         <div>
                             <input type="file" ref={fileInputRef} className="hidden" accept="image/png, image/jpeg, image/svg+xml" onChange={onLogoUpload} />
-                            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploadingLogo} className="text-sm font-semibold text-[#0B6E78] hover:underline disabled:opacity-50">
+                            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploadingLogo} className="text-sm font-semibold text-[#A16207] hover:underline disabled:opacity-50">
                                 {uploadingLogo ? 'Đang tải lên...' : 'Chọn file từ máy tính'}
                             </button>
                             <p className="text-xs text-slate-500 mt-1">Hoặc kéo thả ảnh vào đây</p>
@@ -86,10 +86,10 @@ export function CompanySection({ form, errors, onChange, onLogoUpload, uploading
                         
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field label="Điều khoản thanh toán" error={errors.quoteTerms}>
-                                {(id) => <textarea id={id} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78]" rows={4} value={form.quoteTerms} onChange={(e) => onChange('quoteTerms', e.target.value)} placeholder="VD:&#10;- Thanh toán 50% khi ký hợp đồng.&#10;- Thanh toán 50% khi nghiệm thu." />}
+                                {(id) => <textarea id={id} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207]" rows={4} value={form.quoteTerms} onChange={(e) => onChange('quoteTerms', e.target.value)} placeholder="VD:&#10;- Thanh toán 50% khi ký hợp đồng.&#10;- Thanh toán 50% khi nghiệm thu." />}
                             </Field>
                             <Field label="Ghi chú thêm (Chân trang)" error={errors.quoteNotes}>
-                                {(id) => <textarea id={id} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78]" rows={4} value={form.quoteNotes} onChange={(e) => onChange('quoteNotes', e.target.value)} placeholder="VD: Báo giá có hiệu lực trong vòng 15 ngày." />}
+                                {(id) => <textarea id={id} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207]" rows={4} value={form.quoteNotes} onChange={(e) => onChange('quoteNotes', e.target.value)} placeholder="VD: Báo giá có hiệu lực trong vòng 15 ngày." />}
                             </Field>
                         </div>
 

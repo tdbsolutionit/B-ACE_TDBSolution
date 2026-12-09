@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AuthUser, scope } from '../common/auth';
@@ -275,7 +276,44 @@ export class ChatService {
       let roomId: string;
       let roomName = dto.name || '';
 
+      if (dto.type === 'group') {
+        const memberIds = [...new Set((dto.memberIds || []).filter((id) => id !== user.sub))];
+        if (!roomName.trim() || memberIds.length === 0) {
+          throw new BadRequestException('Phòng nhóm cần tên và ít nhất một nhân viên khác');
+        }
+
+        const eligibleMembers = await tx.user.findMany({
+          where: scope(user.tenantId, { id: { in: memberIds }, status: 'active' }),
+          select: { id: true },
+        });
+        if (eligibleMembers.length !== memberIds.length) {
+          throw new BadRequestException('Danh sách thành viên không hợp lệ');
+        }
+
+        roomId = randomUUID();
+        const room = await tx.chatRoom.create({
+          data: {
+            id: roomId,
+            tenantId: user.tenantId,
+            name: roomName.trim(),
+            type: 'group',
+            createdBy: user.sub,
+            members: {
+              create: [user.sub, ...memberIds].map((userId) => ({ userId })),
+            },
+          },
+        });
+        return { id: room.id, type: room.type, name: room.name };
+      }
+
+      if (!dto.refId) {
+        throw new BadRequestException('Thiếu đối tượng của phòng chat');
+      }
+
       if (dto.type === 'dm') {
+        if (dto.refId === user.sub) {
+          throw new BadRequestException('Nhân viên nhận tin không hợp lệ');
+        }
         const ids = [user.sub, dto.refId].sort();
         roomId = `dm-${user.tenantId}-${ids[0]}-${ids[1]}`;
 
@@ -285,10 +323,11 @@ export class ChatService {
         }
 
         const other = await tx.user.findFirst({
-          where: scope(user.tenantId, { id: dto.refId }),
+          where: scope(user.tenantId, { id: dto.refId, status: 'active' }),
           select: { name: true },
         });
-        roomName = other?.name || 'Chat';
+        if (!other) throw new BadRequestException('Nhân viên nhận tin không hợp lệ');
+        roomName = other.name || 'Chat';
       } else {
         roomId = `${dto.type}-${user.tenantId}-${dto.refId}`;
 
@@ -368,6 +407,45 @@ export class ChatService {
     return { ok: true };
   }
 
+  async addRoomMembers(user: AuthUser, roomId: string, requestedIds: string[]) {
+    return this.prisma.withTenant(user.tenantId, async (tx) => {
+      const room = await tx.chatRoom.findFirst({
+        where: { id: roomId, tenantId: user.tenantId, type: 'group' },
+        select: { id: true },
+      });
+      if (!room) throw new NotFoundException('Không tìm thấy phòng nhóm');
+
+      const currentMember = await tx.chatMember.findUnique({
+        where: { roomId_userId: { roomId, userId: user.sub } },
+        select: { id: true },
+      });
+      if (!currentMember) throw new ForbiddenException('Bạn không có quyền thêm thành viên vào phòng này');
+
+      const memberIds = [...new Set(requestedIds.filter((id) => id !== user.sub))];
+      const eligibleMembers = await tx.user.findMany({
+        where: scope(user.tenantId, { id: { in: memberIds }, status: 'active' }),
+        select: { id: true },
+      });
+      if (eligibleMembers.length !== memberIds.length) {
+        throw new BadRequestException('Danh sách thành viên không hợp lệ');
+      }
+
+      const existing = await tx.chatMember.findMany({
+        where: { roomId, userId: { in: memberIds } },
+        select: { userId: true },
+      });
+      const existingIds = new Set(existing.map((member) => member.userId));
+      const newIds = memberIds.filter((id) => !existingIds.has(id));
+      if (newIds.length) {
+        await tx.chatMember.createMany({
+          data: newIds.map((userId) => ({ roomId, userId })),
+        });
+      }
+
+      return { addedCount: newIds.length };
+    });
+  }
+
   async typing(user: AuthUser, dto: TypingDto) {
     this.realtime.emit(
       'user:typing',
@@ -384,7 +462,7 @@ export class ChatService {
   async users(user: AuthUser) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
       return tx.user.findMany({
-        where: { tenantId: user.tenantId, id: { not: user.sub } },
+        where: { tenantId: user.tenantId, id: { not: user.sub }, status: 'active' },
         select: { id: true, name: true, role: true },
         orderBy: { name: 'asc' },
       });

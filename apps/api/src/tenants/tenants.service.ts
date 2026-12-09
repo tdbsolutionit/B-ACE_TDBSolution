@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/auth';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { EmailService } from '../common/services/email.service';
+import { SmtpSecretService } from '../common/services/smtp-secret.service';
 
 const tenantProfileSelect = {
   id: true,
@@ -42,6 +43,7 @@ export class TenantsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailService: EmailService,
+    private readonly smtpSecrets: SmtpSecretService,
   ) {}
 
   async getProfile(user: AuthUser) {
@@ -57,6 +59,15 @@ export class TenantsService {
     if (!isAdmin) {
       throw new ForbiddenException('Chỉ quản trị viên mới có quyền cập nhật thông tin công ty');
     }
+
+    const existing = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: user.tenantId },
+      select: { smtpPass: true },
+    });
+    const suppliedSmtpPass = dto.smtpPass?.trim();
+    const smtpPassToStore = suppliedSmtpPass
+      ? this.smtpSecrets.encrypt(suppliedSmtpPass)
+      : this.smtpSecrets.encryptIfNeeded(existing.smtpPass);
 
     const tenant = await this.prisma.tenant.update({
       where: { id: user.tenantId },
@@ -83,7 +94,7 @@ export class TenantsService {
         ...(dto.smtpPort !== undefined ? { smtpPort: dto.smtpPort } : {}),
         ...(dto.smtpUser !== undefined ? { smtpUser: dto.smtpUser.trim() } : {}),
         ...(dto.smtpFromName !== undefined ? { smtpFromName: dto.smtpFromName.trim() } : {}),
-        ...(dto.smtpPass !== undefined && dto.smtpPass.trim() !== '' ? { smtpPass: dto.smtpPass.trim() } : {}),
+        ...(smtpPassToStore !== undefined ? { smtpPass: smtpPassToStore } : {}),
       },
       select: tenantProfileSelect,
     });

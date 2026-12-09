@@ -22,8 +22,8 @@ export class IntegrationCron {
     });
 
     for (const integration of integrations) {
-      const config = integration.config as any;
       const tenantId = integration.tenantId;
+      const config = await this.integrationManager.getOdooConfig(tenantId, integration.id);
 
       const unSyncedCustomers = await this.prisma.customer.findMany({
         where: { tenantId, odooPartnerId: null },
@@ -69,8 +69,8 @@ export class IntegrationCron {
       try {
         const user = { tenantId: integration.tenantId } as AuthUser;
         await this.integrationManager.pullCustomersFromOdoo(user);
-      } catch (error) {
-        this.logger.error(`[Cronjob] Lỗi kéo dữ liệu Odoo: ${error}`);
+      } catch {
+        this.logger.error('[Cronjob] Lỗi kéo dữ liệu Odoo: ODOO_SYNC_FAILED');
       }
     }
   }

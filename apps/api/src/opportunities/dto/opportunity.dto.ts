@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsArray, IsIn, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class OpportunityDto {
   @IsString()
@@ -36,6 +36,10 @@ export class OpportunityDto {
   @IsOptional()
   @IsString()
   code?: string;
+
+  @IsOptional()
+  @IsString()
+  lostReason?: string;
 }
 
 export class MoveDto {
@@ -80,4 +84,21 @@ export class OpportunityPatchDto {
   @IsOptional()
   @IsString()
   code?: string;
+
+  @IsOptional()
+  @IsString()
+  lostReason?: string;
+}
+
+export class BulkOpportunityStatusDto {
+  @IsArray()
+  @IsString({ each: true })
+  ids!: string[];
+
+  @IsIn(['open', 'won', 'lost'])
+  status!: 'open' | 'won' | 'lost';
+
+  @IsOptional()
+  @IsString()
+  lostReason?: string;
 }

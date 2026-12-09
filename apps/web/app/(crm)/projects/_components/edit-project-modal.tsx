@@ -54,7 +54,7 @@ export function EditProjectModal({ open, onClose, project, stages, onSubmit }: E
           <div className="grid gap-1.5">
             <label className="text-sm font-medium">Giai đoạn</label>
             <select name="stageId" className="crm-select" defaultValue={project.stageId}>
-              {stages.map((stage) => (
+              {stages.filter((stage) => !stage.isLost || stage.id === project.stageId).map((stage) => (
                 <option key={stage.id} value={stage.id}>{stage.name}</option>
               ))}
             </select>

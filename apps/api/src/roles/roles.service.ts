@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/auth';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -38,21 +38,23 @@ export class RolesService {
 
   async updatePermissions(user: AuthUser, id: string, dto: UpdateRolePermissionsDto) {
     this.assertAdmin(user);
-    const role = await this.prisma.withTenant(user.tenantId, (tx) =>
-      tx.role.findFirst({
+    const codes = [...new Set(Array.isArray(dto.permissions) ? dto.permissions : [])];
+
+    const count = await this.prisma.withTenant(user.tenantId, async (tx) => {
+      const role = await tx.role.findFirst({
         where: { id, tenantId: user.tenantId },
-      }),
-    );
-    if (!role) throw new NotFoundException('Không tìm thấy vai trò');
+        select: { id: true },
+      });
+      if (!role) throw new NotFoundException('Không tìm thấy vai trò');
 
-    const codes = Array.isArray(dto.permissions) ? dto.permissions : [];
+      const perms = await tx.permission.findMany({
+        where: { code: { in: codes } },
+        select: { id: true },
+      });
+      if (perms.length !== codes.length) {
+        throw new BadRequestException('Danh sách quyền chứa mã không hợp lệ');
+      }
 
-    const perms = await this.prisma.permission.findMany({
-      where: { code: { in: codes } },
-      select: { id: true },
-    });
-
-    await this.prisma.withTenant(user.tenantId, async (tx) => {
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
       if (perms.length > 0) {
         await tx.rolePermission.createMany({
@@ -60,9 +62,16 @@ export class RolesService {
           skipDuplicates: true,
         });
       }
+
+      await tx.user.updateMany({
+        where: { tenantId: user.tenantId, roleId: id },
+        data: { tokenVersion: { increment: 1 }, hashedRefreshToken: null },
+      });
+
+      return perms.length;
     });
 
-    return { success: true, count: perms.length };
+    return { success: true, count };
   }
 
   async create(user: AuthUser, dto: CreateRoleDto) {

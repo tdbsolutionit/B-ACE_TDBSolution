@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { Status } from './settings-utils';
 
-export const inputCls = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78] focus-visible:ring-offset-1 aria-[invalid=true]:border-red-500';
+export const inputCls = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207] focus-visible:ring-offset-1 aria-[invalid=true]:border-red-500';
 
 export function Card({ title, description, danger, children }: { title: string; description: string; danger?: boolean; children: React.ReactNode; }) {
     return (
@@ -28,7 +28,7 @@ export function Field({ label, error, children }: { label: string; error?: strin
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string; }) {
     return (
-        <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78] focus-visible:ring-offset-2 ${checked ? 'bg-[#0B6E78]' : 'bg-slate-300'}`}>
+        <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207] focus-visible:ring-offset-2 ${checked ? 'bg-[#A16207]' : 'bg-slate-300'}`}>
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : ''}`} />
         </button>
     );

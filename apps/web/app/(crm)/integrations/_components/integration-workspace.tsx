@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '@/lib/auth';
 import { toast } from '@/components/ui/toast';
-import { Server, CheckCircle2, XCircle, Settings, Database, Link as LinkIcon, User, ShieldAlert } from 'lucide-react';
+import { Server, CheckCircle2, XCircle, Settings, Database, Link as LinkIcon, User, ShieldAlert, RefreshCw } from 'lucide-react';
 import { OdooConfigModal } from './odoo-config-modal';
 import { OdooActions } from './odoo-actions';
 import { IntegrationLogs } from './integration-logs';
@@ -186,7 +186,7 @@ export function IntegrationWorkspace({ selectedId, odooConfig, onRefresh }: Inte
         <div className="mx-auto max-w-3xl space-y-6">
           
           {isConnected ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
               <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-1">
                 <div className="flex items-center gap-2 text-muted-foreground mb-2">
                   <LinkIcon size={14} /> <span className="text-xs font-semibold uppercase">Máy chủ Odoo</span>
@@ -206,6 +206,18 @@ export function IntegrationWorkspace({ selectedId, odooConfig, onRefresh }: Inte
                   <User size={14} /> <span className="text-xs font-semibold uppercase">Tài khoản</span>
                 </div>
                 <p className="text-sm font-bold text-foreground truncate" title={odooConfig?.username}>{odooConfig?.username}</p>
+              </div>
+
+              <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-1">
+                <div className="flex items-center gap-2 text-muted-foreground mb-2">
+                  <RefreshCw size={14} /> <span className="text-xs font-semibold uppercase">Lần lấy dữ liệu gần nhất</span>
+                </div>
+                <p className="text-sm font-bold text-foreground">
+                  {odooConfig?.lastSyncedAt ? new Date(odooConfig.lastSyncedAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'}
+                </p>
+                <p className={`text-xs ${odooConfig?.syncStatus === 'error' ? 'text-red-600' : 'text-muted-foreground'}`}>
+                  {odooConfig?.errorMessage || (odooConfig?.syncStatus === 'success' ? 'Lần đồng bộ gần nhất thành công' : 'Chưa có trạng thái đồng bộ')}
+                </p>
               </div>
             </div>
           ) : (

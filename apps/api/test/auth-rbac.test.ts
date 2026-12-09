@@ -41,7 +41,10 @@ test('role mutation endpoints are admin-only in controller metadata and JWT guar
 
   for (const handler of handlers) {
     assert.deepEqual(Reflect.getMetadata(ROLES_KEY, handler), ['admin']);
-    assert.equal(await canCallRoleEndpoint('manager', handler), false);
+    await assert.rejects(
+      () => canCallRoleEndpoint('manager', handler),
+      (error: any) => error instanceof ForbiddenException && error.getStatus() === 403,
+    );
     assert.equal(await canCallRoleEndpoint('admin', handler), true);
   }
 });

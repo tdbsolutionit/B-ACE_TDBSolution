@@ -34,8 +34,8 @@ export class OdooService {
       }
 
       return response.data.result;
-    } catch (error: any) {
-      this.logger.error('Lỗi xác thực Odoo', error?.message || error);
+    } catch {
+      this.logger.error('Lỗi xác thực Odoo [ODOO_AUTH_FAILED]');
       throw new Error('Không thể xác thực Odoo. Vui lòng kiểm tra lại thông tin đăng nhập.');
     }
   }
@@ -95,7 +95,7 @@ export class OdooService {
             this.logger.warn(`Nhân viên ID ${odooUserId} không còn tồn tại trên Odoo. Sẽ tiến hành tạo mới.`);
             odooUserId = null;
           } else {
-            this.logger.error(`Odoo từ chối cập nhật nhân viên ${user.name}:`, JSON.stringify(updateResponse.data.error.data, null, 2));
+            this.logger.error('Odoo từ chối cập nhật nhân viên [ODOO_UPDATE_USER_FAILED]');
             return null;
           }
         } else {
@@ -123,17 +123,17 @@ export class OdooService {
         });
 
         if (createResponse.data.error) {
-          this.logger.error(`Odoo từ chối tạo nhân viên ${user.name}:`, JSON.stringify(createResponse.data.error.data, null, 2));
+          this.logger.error('Odoo từ chối tạo nhân viên [ODOO_CREATE_USER_FAILED]');
           return null;
         }
 
         const newId = createResponse.data.result;
-        this.logger.log(`Đã tạo mới nhân viên ${user.name} (ID: ${newId}) trên Odoo với pass tạm: ${tempPassword}`);
+        this.logger.log(`Đã tạo mới nhân viên ${user.name} (ID: ${newId}) trên Odoo.`);
         return String(newId);
       }
       return null;
-    } catch (error: any) {
-      this.logger.error(`Đồng bộ nhân viên ${user.name} sang Odoo thất bại`, error?.message || error);
+    } catch {
+      this.logger.error('Đồng bộ nhân viên sang Odoo thất bại [ODOO_SYNC_USER_FAILED]');
       return null;
     }
   }
@@ -201,7 +201,7 @@ export class OdooService {
             this.logger.warn(`Khách hàng ID ${odooId} không còn tồn tại trên Odoo. Sẽ tiến hành tạo mới.`);
             odooId = null;
           } else {
-            this.logger.error(`Odoo từ chối cập nhật khách hàng ${customer.name}:`, JSON.stringify(updateResponse.data.error.data, null, 2));
+            this.logger.error('Odoo từ chối cập nhật khách hàng [ODOO_UPDATE_CUSTOMER_FAILED]');
             return null;
           }
         } else {
@@ -220,7 +220,7 @@ export class OdooService {
         });
 
         if (createResponse.data.error) {
-          this.logger.error(`Odoo từ chối tạo khách hàng ${customer.name}:`, JSON.stringify(createResponse.data.error.data, null, 2));
+          this.logger.error('Odoo từ chối tạo khách hàng [ODOO_CREATE_CUSTOMER_FAILED]');
           return null;
         }
 
@@ -229,8 +229,8 @@ export class OdooService {
         return newId;
       }
       return null;
-    } catch (error: any) {
-      this.logger.error(`Đồng bộ khách hàng ${customer.name} sang Odoo thất bại`, error?.message || error);
+    } catch {
+      this.logger.error('Đồng bộ khách hàng sang Odoo thất bại [ODOO_SYNC_CUSTOMER_FAILED]');
       return null;
     }
   }
@@ -262,13 +262,13 @@ export class OdooService {
       });
 
       if (response.data.error) {
-        this.logger.error('Odoo từ chối lấy dữ liệu:', JSON.stringify(response.data.error.data, null, 2));
+        this.logger.error('Odoo từ chối lấy dữ liệu [ODOO_PULL_FAILED]');
         return [];
       }
 
       return response.data.result || [];
-    } catch (error: any) {
-      this.logger.error('Lỗi khi kéo dữ liệu từ Odoo', error?.message || error);
+    } catch {
+      this.logger.error('Lỗi khi kéo dữ liệu từ Odoo [ODOO_PULL_FAILED]');
       return [];
     }
   }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { randomBytes } from 'node:crypto';
 import { ROLES_KEY, scope, type AuthUser } from '../src/common/auth';
 import { TenantsController } from '../src/tenants/tenants.controller';
 import { TenantsService } from '../src/tenants/tenants.service';
@@ -9,6 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { GlobalExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { InternalServerErrorException } from '@nestjs/common';
+import { SmtpSecretService } from '../src/common/services/smtp-secret.service';
 
 test('scope refuses a query without tenant_id', () => {
   assert.throws(() => scope(''), /TENANT_ID_REQUIRED/);
@@ -18,12 +20,13 @@ test('scope refuses a query without tenant_id', () => {
   });
 });
 
+const smtpPassFixture = randomBytes(24).toString('base64url');
 const tenantFixture = {
   id: 'tenant-1',
   name: 'Example',
   slug: 'example',
   smtpUser: 'mail@example.invalid',
-  smtpPass: 'test-only-secret',
+  smtpPass: smtpPassFixture,
   smtpHost: null,
   smtpPort: null,
   smtpFromName: null,
@@ -41,7 +44,20 @@ function makeTenantsService() {
     },
   };
   const emailService: any = { testConnection: async () => ({ success: true }) };
-  return { service: new TenantsService(prisma, emailService), getUpdateArgs: () => updateArgs };
+  const smtpSecrets: any = {
+    encrypt: (value: string) => `test-encrypted:${Buffer.from(value).toString('base64')}`,
+    encryptIfNeeded: (value: string | null) => value?.startsWith('test-encrypted:')
+      ? value
+      : value ? `test-encrypted:${Buffer.from(value).toString('base64')}` : value,
+    decrypt: (value: string | null) => value?.startsWith('test-encrypted:')
+      ? Buffer.from(value.slice('test-encrypted:'.length), 'base64').toString('utf8')
+      : value,
+  };
+  return {
+    service: new TenantsService(prisma, emailService, smtpSecrets),
+    getUpdateArgs: () => updateArgs,
+    smtpSecrets,
+  };
 }
 
 function userWithRole(role: AuthUser['role']): AuthUser {
@@ -58,14 +74,59 @@ test('GET tenant profile never returns smtpPass for any role', async () => {
 });
 
 test('PATCH tenant profile does not return smtpPass and blank password preserves it', async () => {
-  const { service, getUpdateArgs } = makeTenantsService();
+  const { service, getUpdateArgs, smtpSecrets } = makeTenantsService();
   const profile = await service.updateProfile(userWithRole('admin'), { smtpPass: '   ' });
 
   assert.equal('smtpPass' in profile, false);
   assert.equal(profile.smtpPassSet, true);
-  assert.equal('smtpPass' in getUpdateArgs().data, false);
+  assert.equal(getUpdateArgs().data.smtpPass.startsWith('test-encrypted:'), true);
+  assert.equal(smtpSecrets.decrypt(getUpdateArgs().data.smtpPass), smtpPassFixture);
   assert.equal(getUpdateArgs().where.id, 'tenant-1');
   assert.equal(getUpdateArgs().select.smtpPass, true);
+});
+
+test('PATCH tenant profile encrypts a new SMTP password before persistence', async () => {
+  const { service, getUpdateArgs, smtpSecrets } = makeTenantsService();
+  const newPassword = randomBytes(24).toString('base64url');
+  const profile = await service.updateProfile(userWithRole('admin'), { smtpPass: newPassword });
+
+  assert.equal('smtpPass' in profile, false);
+  assert.notEqual(getUpdateArgs().data.smtpPass, newPassword);
+  assert.equal(smtpSecrets.decrypt(getUpdateArgs().data.smtpPass), newPassword);
+});
+
+test('SMTP encryption uses AES-GCM, random IVs, and reads legacy plaintext', () => {
+  const previousKey = process.env.SMTP_ENCRYPTION_KEY;
+  process.env.SMTP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+  try {
+    const secrets = new SmtpSecretService();
+    const legacyPassword = randomBytes(24).toString('base64url');
+    const encryptedA = secrets.encrypt(legacyPassword);
+    const encryptedB = secrets.encrypt(legacyPassword);
+
+    assert.notEqual(encryptedA, encryptedB);
+    assert.equal(encryptedA.startsWith('bace-smtp:v1:'), true);
+    assert.equal(secrets.decrypt(encryptedA), legacyPassword);
+    assert.equal(secrets.decrypt(legacyPassword), legacyPassword);
+    assert.equal(secrets.decrypt(secrets.encryptIfNeeded(legacyPassword)), legacyPassword);
+    assert.throws(() => secrets.decrypt(`${encryptedA.slice(0, -2)}xx`), /SMTP credential decryption failed/);
+  } finally {
+    if (previousKey === undefined) delete process.env.SMTP_ENCRYPTION_KEY;
+    else process.env.SMTP_ENCRYPTION_KEY = previousKey;
+  }
+});
+
+test('SMTP encryption fails fast when its key is missing or not 32 bytes', () => {
+  const previousKey = process.env.SMTP_ENCRYPTION_KEY;
+  try {
+    delete process.env.SMTP_ENCRYPTION_KEY;
+    assert.throws(() => new SmtpSecretService(), /SMTP_ENCRYPTION_KEY is required/);
+    process.env.SMTP_ENCRYPTION_KEY = randomBytes(31).toString('base64');
+    assert.throws(() => new SmtpSecretService(), /SMTP_ENCRYPTION_KEY must encode exactly 32 bytes/);
+  } finally {
+    if (previousKey === undefined) delete process.env.SMTP_ENCRYPTION_KEY;
+    else process.env.SMTP_ENCRYPTION_KEY = previousKey;
+  }
 });
 
 test('SMTP connection check is restricted to admins', async () => {
@@ -172,7 +233,10 @@ test('JWT guard enforces the SMTP route role for manager and admin', async () =>
   const prisma: any = { user: { findFirst: async () => ({ id: 'user-1', tokenVersion: 1 }) } };
   const guard = new JwtAuthGuard(jwt, new Reflector(), prisma);
 
-  assert.equal(await guard.canActivate(context), false);
+  await assert.rejects(
+    () => guard.canActivate(context),
+    (error: any) => error.getStatus() === 403,
+  );
   role = 'admin';
   assert.equal(await guard.canActivate(context), true);
 });

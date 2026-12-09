@@ -7,6 +7,7 @@ import {
   CircleHelp, 
   Command, 
   LogOut, 
+  Menu,
   Plus, 
   Search,
   Settings,
@@ -16,20 +17,24 @@ import { useState, useRef, useEffect } from 'react';
 import { CREATE_ITEMS, openSearch } from './constants';
 import { NotificationBell } from './notification-bell';
 import { initials, roleLabel } from '@/lib/utils';
+import { usePermission } from '@/hooks/use-permission';
 
 export function Header({
-  user, label, connected, on, onOpenShortcuts, onLogout,
+  user, label, connected, on, onOpenShortcuts, onOpenMenu, onLogout,
 }: {
   user: { name: string; role: string };
   label: string;
   connected: boolean;
   on: any;
   onOpenShortcuts: () => void;
+  onOpenMenu: () => void;
   onLogout: () => void;
 }) {
   const [create, setCreate] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  const permission = usePermission();
+  const createItems = CREATE_ITEMS.filter((item) => permission.has(item.permission));
 
   const dateLabel = new Intl.DateTimeFormat('vi-VN', {
     weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
@@ -47,6 +52,9 @@ export function Header({
 
   return (
     <header className="app-header">
+      <button type="button" className="mobile-nav-trigger" aria-label="Mở menu điều hướng" onClick={onOpenMenu}>
+        <Menu size={18} />
+      </button>
       <nav aria-label="Breadcrumb" className="hidden min-w-0 shrink-0 items-center gap-1.5 text-xs text-muted-foreground lg:flex">
         <span className="truncate">Không gian làm việc</span>
         <ChevronRight size={12} />
@@ -54,15 +62,15 @@ export function Header({
       </nav>
 
       <div className="flex min-w-0 flex-1 justify-center px-2">
-        <button type="button" onClick={openSearch} className="global-search group w-full max-w-lg">
+        {permission.has('search:read') && <button type="button" onClick={openSearch} className="global-search group w-full max-w-lg">
           <Search size={17} />
           <span className="flex-1 truncate text-left text-sm text-muted-foreground">Tìm khách hàng, dự án, công việc...</span>
           <span className="search-key"><Command size={10} /> K</span>
-        </button>
+        </button>}
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="relative">
+        {createItems.length > 0 && <div className="relative">
           <button type="button" onClick={() => setCreate((v) => !v)} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">
             <Plus size={16} />
             <span className="hidden sm:inline">Tạo mới</span>
@@ -72,7 +80,7 @@ export function Header({
               <button type="button" aria-label="Đóng menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setCreate(false)} />
               <div role="menu" className="absolute right-0 z-50 mt-2 w-52 rounded-xl border border-border bg-card py-1 shadow-lg">
                 <p className="px-3 py-2 text-[11px] font-medium text-muted-foreground">Tạo nhanh</p>
-                {CREATE_ITEMS.map((item) => {
+                {createItems.map((item) => {
                   const Icon = item.icon;
                   return (
                     <Link key={item.href} href={item.href} role="menuitem" onClick={() => setCreate(false)} className="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-accent">
@@ -84,17 +92,17 @@ export function Header({
               </div>
             </>
           )}
-        </div>
+        </div>}
 
-        <span title={connected ? 'Đang cập nhật trực tiếp' : 'Mất kết nối'} className="hidden items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground md:inline-flex">
+        <span title={connected ? 'Đang cập nhật trực tiếp' : 'Mất kết nối'} className="mobile-hide hidden items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground md:inline-flex">
           <span className={`size-1.5 rounded-full ${connected ? 'bg-green-500' : 'bg-gray-400'}`} />
           {connected ? 'Trực tiếp' : 'Ngoại tuyến'}
         </span>
 
-        <Link href="/calendar" className="hidden items-center gap-1.5 rounded-md px-2 py-1.5 text-xs capitalize text-muted-foreground hover:bg-accent xl:inline-flex">
+        {permission.has('task:read') && <Link href="/calendar" className="hidden items-center gap-1.5 rounded-md px-2 py-1.5 text-xs capitalize text-muted-foreground hover:bg-accent xl:inline-flex">
           <CalendarDays size={14} />
           {dateLabel}
-        </Link>
+        </Link>}
 
         <button type="button" onClick={onOpenShortcuts} className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent" title="Phím tắt (?)">
           <CircleHelp size={18} />
@@ -125,12 +133,12 @@ export function Header({
                 <p className="truncate text-xs font-semibold">{user.name}</p>
                 <p className="text-[10px] text-muted-foreground">{roleLabel(user.role)}</p>
               </div>
-              <Link href="/tai-khoan" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
+              <Link href="/profile" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
                 <UserIcon size={14} /> Tài khoản của tôi
               </Link>
-              <Link href="/settings" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
+              {permission.hasAny(['setting:read', 'user:read', 'team:read', 'role:read', 'stage:read']) && <Link href="/settings" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent">
                 <Settings size={14} /> Cài đặt
-              </Link>
+              </Link>}
               <button 
                 type="button"
                 onClick={() => {

@@ -7,6 +7,7 @@ import { logActivity } from '../../common/activity';
 import { CustomerDto, CustomerPatchDto } from '../dto/customer.dto';
 import { CustomerStatus } from '@prisma/client';
 import { CustomerHelperService } from './customer-helper.service';
+import { scoreLead } from '../lead-scoring';
 import { 
   CustomerHasActiveProjectsException, 
   DuplicateCustomerException 
@@ -21,7 +22,7 @@ export class CustomersCrudService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  async list(user: AuthUser, q?: string, status?: string, tab?: string, page: number = 1, limit: number = 20, sortBy: string = 'createdAt', sortOrder: 'asc' | 'desc' = 'desc') {
+  async list(user: AuthUser, q?: string, status?: string, tab?: string, page: number = 1, limit: number = 20, sortBy: string = 'createdAt', sortOrder: 'asc' | 'desc' = 'desc', contactFilter?: string) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
       const conditions: any[] = [];
       if (status) conditions.push({ status: status as CustomerStatus }); 
@@ -38,6 +39,21 @@ export class CustomersCrudService {
           ],
         });
       }
+      const noEmail = {
+        AND: [
+          { OR: [{ email: null }, { email: '' }] },
+          { OR: [{ contactEmail: null }, { contactEmail: '' }] },
+        ],
+      };
+      const noPhone = {
+        AND: [
+          { OR: [{ phone: null }, { phone: '' }] },
+          { OR: [{ contactPhone: null }, { contactPhone: '' }] },
+        ],
+      };
+      if (contactFilter === 'missing-email') conditions.push(noEmail);
+      if (contactFilter === 'missing-phone') conditions.push(noPhone);
+      if (contactFilter === 'missing-contact') conditions.push({ AND: [noEmail, noPhone] });
 
       const baseWhere = owned(user, { ...(conditions.length > 0 ? { AND: conditions } : {}) });
       const tabWhere = {
@@ -64,7 +80,7 @@ export class CustomersCrudService {
           orderBy: orderByClause,
           include: { opportunities: { select: { id: true, status: true, stage: { select: { name: true } } } } },
         }),
-        tx.customer.count({ where: baseWhere }),
+        tx.customer.count({ where: { ...baseWhere, ...tabWhere } }),
         tx.customer.count({ where: { ...baseWhere, status: 'lead' } }),
         tx.customer.count({ where: { ...baseWhere, status: 'active' } }),
         tx.customer.count({ where: { ...baseWhere, opportunities: { some: {} } } }),
@@ -72,9 +88,42 @@ export class CustomersCrudService {
 
       const users = await tx.user.findMany({ where: scope(user.tenantId), select: { id: true, name: true } });
       const names = new Map(users.map((item) => [item.id, item.name]));
+      const leadRows = rows.filter((row) => row.status === CustomerStatus.lead);
+      const leadIds = leadRows.map((row) => row.id);
+      const [activities, emailClicks] = leadIds.length
+        ? await Promise.all([
+          tx.activity.groupBy({
+            by: ['relatedId'],
+            where: scope(user.tenantId, { relatedType: 'customer', relatedId: { in: leadIds } }),
+            _max: { createdAt: true },
+          }),
+          tx.marketingRecipient.groupBy({
+            by: ['customerId'],
+            where: scope(user.tenantId, {
+              customerId: { in: leadIds },
+              clickedAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+            }),
+            _max: { clickedAt: true },
+          }),
+        ])
+        : [[], []];
+      const lastActivity = new Map(activities.map((item) => [item.relatedId, item._max.createdAt]));
+      const lastEmailClick = new Map(emailClicks.map((item) => [item.customerId, item._max.clickedAt]));
 
       return {
-        data: rows.map((row) => this.helper.present(row, names)),
+        data: rows.map((row) => {
+          const customer = this.helper.present(row, names);
+          if (row.status !== CustomerStatus.lead) return customer;
+          const priority = scoreLead({
+            createdAt: row.createdAt,
+            email: row.email || row.contactEmail,
+            phone: row.phone || row.contactPhone,
+            openOpportunityCount: customer.openOppCount,
+            lastActivityAt: lastActivity.get(row.id),
+            lastEmailClickAt: lastEmailClick.get(row.id),
+          });
+          return { ...customer, leadPriorityScore: priority.score, leadPriorityBand: priority.band, leadPriorityReasons: priority.reasons };
+        }),
         meta: {
           total: totalCount,
           page,
@@ -153,6 +202,23 @@ export class CustomersCrudService {
   async update(user: AuthUser, id: string, dto: CustomerPatchDto, fromOdoo: boolean = false) {
     const result = await this.prisma.withTenant(user.tenantId, async (tx) => {
       await tx.customer.findFirstOrThrow({ where: owned(user, { id }) });
+      const candidatePhones = [dto.phone, dto.contactPhone].filter((value): value is string => Boolean(value?.trim()));
+      const candidateEmails = [dto.email, dto.contactEmail].filter((value): value is string => Boolean(value?.trim()));
+      if (candidatePhones.length || candidateEmails.length) {
+        const existing = await tx.customer.findMany({
+          where: { tenantId: user.tenantId, id: { not: id } },
+          select: { phone: true, contactPhone: true, email: true, contactEmail: true },
+        });
+        const duplicate = existing.some((customer) =>
+          candidatePhones.some((phone) =>
+            this.helper.sameContact(phone, customer.phone) || this.helper.sameContact(phone, customer.contactPhone),
+          ) || candidateEmails.some((email) =>
+            this.helper.sameEmail(email, customer.email) || this.helper.sameEmail(email, customer.contactEmail),
+          ),
+        );
+        if (duplicate) throw new DuplicateCustomerException();
+      }
+
       const updated = await tx.customer.update({
         where: { id },
         data: {

@@ -36,7 +36,7 @@ export type ChatMessage = {
 export type ChatRoom = {
   id: string;
   name: string | null;
-  type: 'general' | 'dm' | 'deal' | 'customer';
+  type: 'general' | 'dm' | 'group' | 'deal' | 'customer';
   refId: string | null;
   memberCount: number;
   members: Array<{ id: string; name: string; role: string }>;
@@ -50,6 +50,8 @@ export type ChatRoom = {
   unreadCount: number;
   lastReadAt: string;
 };
+
+export type ChatColleague = { id: string; name: string; role: string };
 
 function dedupeMessages(list: ChatMessage[]): ChatMessage[] {
   const seen = new Set<string>();
@@ -69,6 +71,7 @@ function dedupeMessages(list: ChatMessage[]): ChatMessage[] {
 
 type ChatContextValue = {
   rooms: ChatRoom[];
+  colleagues: ChatColleague[];
   totalUnread: number;
   activeRoomId: string | null;
   messages: ChatMessage[];
@@ -84,10 +87,14 @@ type ChatContextValue = {
   editMessage: (messageId: string, content: string) => Promise<void>;
   deleteMessage: (messageId: string) => Promise<void>;
   refresh: () => Promise<void>;
+  loadColleagues: () => Promise<ChatColleague[]>;
+  createConversation: (input: { type: 'dm' | 'group'; name?: string; memberIds: string[] }) => Promise<string>;
+  addRoomMembers: (roomId: string, memberIds: string[]) => Promise<void>;
 };
 
 const ChatContext = createContext<ChatContextValue>({
   rooms: [],
+  colleagues: [],
   totalUnread: 0,
   activeRoomId: null,
   messages: [],
@@ -103,6 +110,9 @@ const ChatContext = createContext<ChatContextValue>({
   editMessage: async () => {},
   deleteMessage: async () => {},
   refresh: async () => {},
+  loadColleagues: async () => [],
+  createConversation: async () => '',
+  addRoomMembers: async () => {},
 });
 
 export function useChat() {
@@ -118,6 +128,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const { on } = useRealtime();
 
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
+  const [colleagues, setColleagues] = useState<ChatColleague[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [typingUsers, setTypingUsers] = useState<Map<string, string>>(new Map());
@@ -148,6 +159,32 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // silent
     }
+  }
+
+  async function loadColleagues() {
+    const result = await api<ChatColleague[]>('/chat/users');
+    setColleagues(result);
+    return result;
+  }
+
+  async function createConversation(input: { type: 'dm' | 'group'; name?: string; memberIds: string[] }) {
+    const result = await api<{ id: string }>('/chat/rooms', {
+      method: 'POST',
+      body: JSON.stringify(input.type === 'dm'
+        ? { type: 'dm', refId: input.memberIds[0] }
+        : { type: 'group', name: input.name, memberIds: input.memberIds }),
+    });
+    await refresh();
+    setActiveRoom(result.id);
+    return result.id;
+  }
+
+  async function addRoomMembers(roomId: string, memberIds: string[]) {
+    await api(`/chat/rooms/${roomId}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ memberIds }),
+    });
+    await refresh();
   }
 
   useEffect(() => {
@@ -236,36 +273,26 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   // ─── React ──────────────────────────────────────────────
   async function reactToMessage(messageId: string, emoji: string) {
-    try {
-      await api(`/chat/messages/${messageId}/reactions`, {
-        method: 'POST',
-        body: JSON.stringify({ emoji }),
-      });
-    } catch {
-      // silent
-    }
+    const updated = await api<ChatMessage>(`/chat/messages/${messageId}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
+    });
+    setMessages((prev) => prev.map((message) => message.id === messageId ? updated : message));
   }
 
   // ─── Edit ───────────────────────────────────────────────
   async function editMessage(messageId: string, content: string) {
-    try {
-      await api(`/chat/messages/${messageId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ content }),
-      });
-    } catch {
-      // silent
-    }
+    const updated = await api<ChatMessage>(`/chat/messages/${messageId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ content }),
+    });
+    setMessages((prev) => prev.map((message) => message.id === messageId ? updated : message));
   }
 
   // ─── Delete ─────────────────────────────────────────────
   async function deleteMessage(messageId: string) {
-    try {
-      await api(`/chat/messages/${messageId}`, { method: 'DELETE' });
-      setMessages((prev) => prev.filter((m) => m.id !== messageId));
-    } catch {
-      // silent
-    }
+    await api(`/chat/messages/${messageId}`, { method: 'DELETE' });
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 
   // ─── Realtime listeners ─────────────────────────────────
@@ -380,6 +407,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     <ChatContext.Provider
       value={{
         rooms,
+        colleagues,
         totalUnread,
         activeRoomId,
         messages,
@@ -395,6 +423,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         editMessage,
         deleteMessage,
         refresh,
+        loadColleagues,
+        createConversation,
+        addRoomMembers,
       }}
     >
       {children}

@@ -54,6 +54,9 @@ model Tenant {
   roles         Role[]
   teams         Team[]
   tickets       Ticket[]
+  marketingCampaigns MarketingCampaign[]
+  marketingRecipients MarketingRecipient[]
+  marketingTrackedLinks MarketingTrackedLink[]
 
   @@map("tenants")
 }
@@ -136,6 +139,10 @@ model Customer {
   type              CustomerType   @default(business)
   status            CustomerStatus @default(lead)
   sourceName        String?        @map("source_name")
+  marketingConsent Boolean        @default(false) @map("marketing_consent")
+  marketingConsentAt DateTime?    @map("marketing_consent_at")
+  marketingConsentRevokedAt DateTime? @map("marketing_consent_revoked_at")
+  marketingConsentSource String?   @map("marketing_consent_source")
   assignedTo        String?        @map("assigned_to")
   notes             String?
   createdBy         String?        @map("created_by")
@@ -146,6 +153,7 @@ model Customer {
   quotes            Quote[]
   projectFiles      ProjectFile[]
   tickets           Ticket[]
+  marketingRecipients MarketingRecipient[]
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -506,6 +514,78 @@ model Presence {
   lastSeenAt DateTime @default(now()) @map("last_seen_at")
 
   @@map("presence")
+}
+
+model MarketingCampaign {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  name           String
+  subject        String
+  body           String   @db.Text
+  audienceStatus String   @default("all") @map("audience_status")
+  status         String   @default("draft")
+  recipientCount Int      @default(0) @map("recipient_count")
+  sentCount      Int      @default(0) @map("sent_count")
+  failedCount    Int      @default(0) @map("failed_count")
+  unsubscribedCount Int    @default(0) @map("unsubscribed_count")
+  openedCount    Int      @default(0) @map("opened_count")
+  clickedCount   Int      @default(0) @map("clicked_count")
+  createdBy      String   @map("created_by")
+  sentAt         DateTime? @map("sent_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipients     MarketingRecipient[]
+  trackedLinks   MarketingTrackedLink[]
+
+  @@index([tenantId, status, createdAt])
+  @@map("marketing_campaigns")
+}
+
+model MarketingRecipient {
+  id                   String   @id @default(uuid())
+  tenantId             String   @map("tenant_id")
+  campaignId           String   @map("campaign_id")
+  customerId           String   @map("customer_id")
+  email                String
+  status               String   @default("queued")
+  unsubscribeTokenHash String?  @unique @map("unsubscribe_token_hash")
+  openTokenHash        String?  @unique @map("open_token_hash")
+  sentAt               DateTime? @map("sent_at")
+  openedAt             DateTime? @map("opened_at")
+  openCount            Int      @default(0) @map("open_count")
+  clickedAt            DateTime? @map("clicked_at")
+  clickCount           Int      @default(0) @map("click_count")
+  errorCode            String?  @map("error_code")
+  createdAt            DateTime @default(now()) @map("created_at")
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign             MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customer             Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  trackedLinks         MarketingTrackedLink[]
+
+  @@unique([campaignId, customerId])
+  @@index([tenantId, status])
+  @@map("marketing_recipients")
+}
+
+model MarketingTrackedLink {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  campaignId    String   @map("campaign_id")
+  recipientId   String   @map("recipient_id")
+  tokenHash     String   @unique @map("token_hash")
+  targetUrl     String   @db.Text @map("target_url")
+  clickCount    Int      @default(0) @map("click_count")
+  firstClickedAt DateTime? @map("first_clicked_at")
+  lastClickedAt DateTime? @map("last_clicked_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign      MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  recipient     MarketingRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, campaignId])
+  @@index([tenantId, recipientId])
+  @@map("marketing_tracked_links")
 }
 
 // ═══════════════════════════════════════════════════════════

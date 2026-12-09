@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { TodayWidget } from '@/components/dashboard/today-widget';
 import { HotDealsWidget } from '@/components/dashboard/hot-deals-widget';
+import { FollowUpPriorities } from '@/components/dashboard/follow-up-priorities';
 import { useEffect, useState, useCallback } from 'react';
 import { ArrowRight, CalendarDays, Check, Target, TrendingUp, UsersRound, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -10,7 +11,7 @@ import { api, useAuth } from '@/lib/auth';
 import { initials } from '@/lib/utils';
 import { useRealtime } from '@/lib/realtime';
 
-const COLORS = ['#C9A961', '#7c3aed', '#16a34a', '#d97706', '#e11d48', '#64748b'];
+const COLORS = ['#A16207', '#7961c8', '#168674', '#c8872f', '#d45b72', '#64748b'];
 
 type Task = {
   id: string;
@@ -158,7 +159,7 @@ export default function DashboardPage() {
   ] : [];
 
   return (
-    <div className="animate-in fade-in duration-500">
+    <div className="crm-dashboard animate-in fade-in duration-500">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-[28px] font-bold tracking-tight">
@@ -182,6 +183,8 @@ export default function DashboardPage() {
           <p className="font-medium">{error}</p>
         </div>
       )}
+
+      <FollowUpPriorities />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <TodayWidget tasks={tasks} onToggle={toggleTask} />
@@ -219,7 +222,7 @@ export default function DashboardPage() {
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} dy={10} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
                 <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.4 }} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
-                <Bar dataKey="value" name="Số lượng" fill="#C9A961" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                <Bar dataKey="value" name="Số lượng" fill="#A16207" radius={[6, 6, 0, 0]} maxBarSize={40} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -235,7 +238,7 @@ export default function DashboardPage() {
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} dy={10} />
                 <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
                 <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.4 }} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
-                <Bar dataKey="actual" name="Đã nhận" fill="#C9A961" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                <Bar dataKey="actual" name="Đã nhận" fill="#A16207" radius={[6, 6, 0, 0]} maxBarSize={40} />
                 <Bar dataKey="expected" name="Cơ hội mới" fill="#d6d3d1" radius={[4, 4, 0, 0]} maxBarSize={40} />
               </BarChart>
             </ResponsiveContainer>

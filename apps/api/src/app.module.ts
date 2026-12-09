@@ -16,7 +16,7 @@ import { ActivitiesModule } from './activities/activities.module';
 import { FilesModule } from './files/files.module';
 import { ChatModule } from './chat/chat.module';
 import { HealthController } from './health.controller';
-import { JwtAuthGuard } from './common/guards';
+import { JwtAuthGuard, PermissionsGuard } from './common/guards';
 import { RealtimeModule } from './realtime/realtime.module';
 import { SettingsModule } from './settings/settings.module';
 import { RolesModule } from './roles/roles.module';
@@ -24,6 +24,7 @@ import { TeamsModule } from './teams/teams.module';
 import { StagesModule } from './stages/stages.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { TicketsModule } from './tickets/tickets.module';
+import { MarketingModule } from './marketing/marketing.module';
 import { CommonModule } from './common/common.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -77,12 +78,14 @@ import * as path from 'path';
     StagesModule,
     TenantsModule,
     TicketsModule,
+    MarketingModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {}

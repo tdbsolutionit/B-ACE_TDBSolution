@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags, ApiOperation, ApiQuery, ApiBody, ApiParam } fro
 import { AuthUser } from '../common/auth';
 import { CurrentUser } from '../common/current-user.decorator';
 import { OpportunitiesService } from './opportunities.service';
-import { OpportunityDto, OpportunityPatchDto, MoveDto } from './dto/opportunity.dto';
+import { OpportunityDto, OpportunityPatchDto, MoveDto, BulkOpportunityStatusDto } from './dto/opportunity.dto';
 
 @ApiTags('opportunities')
 @ApiBearerAuth()
@@ -94,8 +94,8 @@ export class OpportunitiesController {
   @Post('bulk-status')
   @ApiOperation({ summary: 'Cập nhật trạng thái hàng loạt' })
   @ApiBody({ schema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } }, status: { type: 'string', enum: ['open', 'won', 'lost'] } } } })
-  bulkStatus(@CurrentUser() user: AuthUser, @Body() body: { ids: string[]; status: 'open' | 'won' | 'lost' }) {
-    return this.opportunitiesService.bulkStatus(user, body.ids, body.status);
+  bulkStatus(@CurrentUser() user: AuthUser, @Body() body: BulkOpportunityStatusDto) {
+    return this.opportunitiesService.bulkStatus(user, body.ids, body.status, body.lostReason);
   }
 
   @Post('bulk-assign')

@@ -99,6 +99,10 @@ export class OpportunitiesService {
         ? await tx.stage.findFirstOrThrow({ where: scope(user.tenantId, { id: dto.stageId }) })
         : await tx.stage.findFirstOrThrow({ where: scope(user.tenantId), orderBy: { orderIndex: 'asc' } });
 
+      if (stage.isLost && !dto.lostReason?.trim()) {
+        throw new BadRequestException('Cần lý do thua');
+      }
+
       let finalCode = dto.code?.trim();
 
       if (!finalCode) {
@@ -125,6 +129,7 @@ export class OpportunitiesService {
           probability: dto.probability ?? 0,
           expectedCloseDate: dto.expectedCloseDate ? new Date(dto.expectedCloseDate) : null,
           description: dto.description,
+          lostReason: stage.isLost ? dto.lostReason?.trim() : null,
           status: stage.isWon ? 'won' : stage.isLost ? 'lost' : 'open',
           assignedTo: user.sub,
           createdBy: user.sub,
@@ -164,7 +169,11 @@ export class OpportunitiesService {
     });
   }
 
-  async bulkStatus(user: AuthUser, ids: string[], status: 'open' | 'won' | 'lost') {
+  async bulkStatus(user: AuthUser, ids: string[], status: 'open' | 'won' | 'lost', lostReason?: string) {
+    if (status === 'lost' && !lostReason?.trim()) {
+      throw new BadRequestException('Cần lý do thua');
+    }
+
     return this.prisma.withTenant(user.tenantId, async (tx) => {
       const result = await tx.opportunity.updateMany({
         where: scope(user.tenantId, {
@@ -175,6 +184,7 @@ export class OpportunitiesService {
           status,
           ...(status === 'won' ? { probability: 100 } : {}),
           ...(status === 'lost' ? { probability: 0 } : {}),
+          lostReason: status === 'lost' ? lostReason?.trim() : null,
         },
       });
       return { count: result.count };
@@ -238,6 +248,11 @@ export class OpportunitiesService {
           }
 
           const finalStatus = row.status || (stage.isWon ? 'won' : stage.isLost ? 'lost' : 'open');
+          const lostReason = typeof row.lostReason === 'string' ? row.lostReason.trim() : '';
+          if (finalStatus === 'lost' && !lostReason) {
+            skipped.push({ name: row.name, reason: 'Thiếu lý do thua' });
+            continue;
+          }
 
           const created = await tx.opportunity.create({
             data: {
@@ -249,6 +264,7 @@ export class OpportunitiesService {
               value: Number(row.value || 0),
               probability: Number(row.probability || 30),
               expectedCloseDate: closeDate,
+              lostReason: finalStatus === 'lost' ? lostReason : null,
               status: row.status || (stage.isWon ? 'won' : stage.isLost ? 'lost' : 'open'),
               assignedTo: user.sub,
               createdBy: user.sub,
@@ -322,6 +338,10 @@ export class OpportunitiesService {
         ? await tx.stage.findFirstOrThrow({ where: scope(user.tenantId, { id: dto.stageId }) })
         : null;
 
+      if (stage?.isLost && current.status !== 'lost' && !dto.lostReason?.trim()) {
+        throw new BadRequestException('Cần lý do thua');
+      }
+
       const updated = await tx.opportunity.update({
         where: { id: current.id },
         data: {
@@ -331,7 +351,12 @@ export class OpportunitiesService {
           ...(dto.probability !== undefined ? { probability: dto.probability } : {}),
           ...(dto.expectedCloseDate ? { expectedCloseDate: new Date(dto.expectedCloseDate) } : {}),
           ...(dto.description !== undefined ? { description: dto.description } : {}),
-          ...(stage ? { stageId: stage.id, status: stage.isWon ? 'won' : stage.isLost ? 'lost' : 'open' } : {}),
+          ...(stage ? {
+            stageId: stage.id,
+            status: stage.isWon ? 'won' : stage.isLost ? 'lost' : 'open',
+            probability: stage.isWon ? 100 : stage.isLost ? 0 : undefined,
+            lostReason: stage.isLost ? dto.lostReason?.trim() || current.lostReason : null,
+          } : {}),
         },
         include: { customer: true, stage: true },
       });
@@ -383,6 +408,7 @@ export class OpportunitiesService {
       owner: row.assignedTo ? names.get(row.assignedTo) ?? '' : '',
       description: row.description,
       lostReason: row.lostReason,
+      updatedAt: row.updatedAt?.toISOString?.() ?? null,
     };
   }
 

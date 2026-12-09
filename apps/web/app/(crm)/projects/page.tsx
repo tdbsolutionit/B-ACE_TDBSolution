@@ -118,11 +118,11 @@ export default function ProjectsPage() {
     } catch (err: any) { console.error(err); }
   }
 
-  async function handleBulkStatus(newStatus: 'open' | 'won' | 'lost') {
+  async function handleBulkStatus(newStatus: string, lostReason?: string) {
     try {
       const selectedIds = Array.from(bulk.selected);
-      await api('/opportunities/bulk-status', { method: 'POST', body: JSON.stringify({ ids: selectedIds, status: newStatus }) });
-      setRows((prev) => prev.map((r) => (bulk.selected.has(r.id) ? { ...r, status: newStatus } : r)));
+      await api('/opportunities/bulk-status', { method: 'POST', body: JSON.stringify({ ids: selectedIds, status: newStatus, lostReason }) });
+      setRows((prev) => prev.map((r) => (bulk.selected.has(r.id) ? { ...r, status: newStatus as ProjectRow['status'], lostReason: newStatus === 'lost' ? lostReason : undefined } : r)));
       toast.success(`Đã cập nhật trạng thái cho ${selectedIds.length} dự án`);
       bulk.clear();
     } catch (err: any) { console.error(err); }
@@ -172,6 +172,11 @@ export default function ProjectsPage() {
         onClear={bulk.clear}
         onAssign={handleBulkAssign}
         onChangeStatus={handleBulkStatus}
+        statusOptions={[
+          { value: 'open', label: 'Đang mở' },
+          { value: 'won', label: 'Thắng' },
+          { value: 'lost', label: 'Thua' },
+        ]}
         onExport={handleBulkExport}
         onDelete={handleBulkDelete}
       />

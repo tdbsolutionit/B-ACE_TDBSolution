@@ -109,7 +109,10 @@ function forceLogout() {
     localStorage.removeItem(KEY);
   } finally {
     if (!window.location.pathname.includes('/login')) {
-      window.location.href = '/login';
+      const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const loginUrl = new URL('/login', window.location.origin);
+      loginUrl.searchParams.set('callbackUrl', returnTo);
+      window.location.replace(loginUrl.toString());
     }
   }
 }
@@ -187,7 +190,6 @@ export function AuthProvider({
         next = await res.json();
 
         if (!isSession(next)) {
-          console.error('Login Response:', next);
           throw new Error('Phản hồi đăng nhập không đúng định dạng');
         }
 

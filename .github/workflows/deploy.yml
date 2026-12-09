@@ -14,6 +14,28 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate encryption key before stopping services
+        shell: powershell
+        env:
+          SMTP_ENCRYPTION_KEY: ${{ secrets.SMTP_ENCRYPTION_KEY }}
+        run: |
+          $key = $env:SMTP_ENCRYPTION_KEY
+          if ([string]::IsNullOrWhiteSpace($key)) {
+            Write-Error "SMTP_ENCRYPTION_KEY is required."
+            exit 1
+          }
+          if ($key -match '^[0-9a-fA-F]{64}$') { exit 0 }
+          try {
+            $decoded = [Convert]::FromBase64String($key)
+          } catch {
+            Write-Error "SMTP_ENCRYPTION_KEY must encode exactly 32 bytes."
+            exit 1
+          }
+          if ($decoded.Length -ne 32) {
+            Write-Error "SMTP_ENCRYPTION_KEY must encode exactly 32 bytes."
+            exit 1
+          }
+
       - name: Stop PM2 Apps to release file locks
         shell: powershell
         run: |
@@ -42,6 +64,7 @@ jobs:
         working-directory: C:\apps\bace
         env:
           COOKIE_SECURE: ${{ vars.COOKIE_SECURE }}
+          SMTP_ENCRYPTION_KEY: ${{ secrets.SMTP_ENCRYPTION_KEY }}
         run: |
           $linesApi = @(
             "DATABASE_URL=${{ secrets.DATABASE_URL }}",
@@ -51,6 +74,7 @@ jobs:
             "API_PORT=3001",
             "WEB_ORIGIN=${{ secrets.WEB_ORIGIN }}",
             "NODE_ENV=production",
+            "SMTP_ENCRYPTION_KEY=$($env:SMTP_ENCRYPTION_KEY)",
             "SWAGGER_USER=${{ secrets.SWAGGER_USER }}",
             "SWAGGER_PASSWORD=${{ secrets.SWAGGER_PASSWORD }}"
           )

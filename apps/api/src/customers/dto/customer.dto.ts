@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsIn, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsArray, IsEmail, IsIn, IsOptional, IsString, ValidateIf, ValidateNested } from 'class-validator';
 import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto';
 
 export class CustomerDto {
@@ -8,13 +8,13 @@ export class CustomerDto {
 
   @IsOptional() @IsString() company?: string;
   @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsString() email?: string;
+  @IsOptional() @ValidateIf((_object, value) => value !== '') @IsEmail() email?: string;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() taxCode?: string;
   @IsOptional() @IsString() industry?: string;
   @IsOptional() @IsString() contactName?: string;
   @IsOptional() @IsString() contactPhone?: string;
-  @IsOptional() @IsString() contactEmail?: string;
+  @IsOptional() @ValidateIf((_object, value) => value !== '') @IsEmail() contactEmail?: string;
   @IsOptional() @IsString() contactDepartment?: string;
   @IsOptional() @IsString() contactNotes?: string;
 
@@ -36,13 +36,13 @@ export class CustomerPatchDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() company?: string;
   @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsString() email?: string;
+  @IsOptional() @ValidateIf((_object, value) => value !== '') @IsEmail() email?: string;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() taxCode?: string;
   @IsOptional() @IsString() industry?: string;
   @IsOptional() @IsString() contactName?: string;
   @IsOptional() @IsString() contactPhone?: string;
-  @IsOptional() @IsString() contactEmail?: string;
+  @IsOptional() @ValidateIf((_object, value) => value !== '') @IsEmail() contactEmail?: string;
   @IsOptional() @IsString() contactDepartment?: string;
   @IsOptional() @IsString() contactNotes?: string;
 

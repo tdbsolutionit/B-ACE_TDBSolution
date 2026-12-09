@@ -27,6 +27,7 @@ function ListPane() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('all');
   const [q, setQ] = useState(params.get('q') || '');
+  const [contactFilter, setContactFilter] = useState('all');
   const [density, setDensity] = useState<'compact' | 'comfortable'>('comfortable');
   const [open, setOpen] = useState(false);
   const [users, setUsers] = useState<Array<{ id: string; name: string; role?: string }>>([]);
@@ -44,7 +45,7 @@ function ListPane() {
 
   function loadData() {
     setLoading(true);
-    api<PaginatedResponse<CustomerRow>>(`/customers?page=${page}&limit=${limit}&q=${q}&tab=${tab}&sortBy=${sortBy}&sortOrder=${sortOrder}`)
+    api<PaginatedResponse<CustomerRow>>(`/customers?page=${page}&limit=${limit}&q=${q}&tab=${tab}&sortBy=${sortBy}&sortOrder=${sortOrder}&contactFilter=${contactFilter}`)
       .then((res) => {
         setRows(res.data || []); 
         setMeta(res.meta || { total: 0, totalPages: 1, stats: { lead: 0, active: 0, hasOpp: 0 } });
@@ -53,8 +54,8 @@ function ListPane() {
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => { setPage(1); }, [tab, q]);
-  useEffect(() => { loadData(); }, [page, q, limit, tab, sortBy, sortOrder]);
+  useEffect(() => { setPage(1); }, [tab, q, contactFilter]);
+  useEffect(() => { loadData(); }, [page, q, limit, tab, sortBy, sortOrder, contactFilter]);
 
   useEffect(() => {
     api<Array<{ id: string; name: string; role?: string }>>('/users')
@@ -152,10 +153,12 @@ function ListPane() {
         setTab={setTab}
         q={q}
         setQ={setQ}
+        contactFilter={contactFilter}
+        setContactFilter={setContactFilter}
         density={density}
         setDensity={setDensity}
         permHasCreate={perm.has('customer:create')}
-        onExport={() => exportAllCustomers(q, tab, sortBy, sortOrder)}
+        onExport={() => exportAllCustomers(q, tab, sortBy, sortOrder, contactFilter)}
         isExporting={isExporting}
         onImportClick={() => fileInputRef.current?.click()}
         onAddClick={() => setOpen(true)}

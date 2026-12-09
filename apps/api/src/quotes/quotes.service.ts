@@ -47,7 +47,7 @@ export class QuotesService {
     });
     
     return rows.map((row: any) => {
-      const calculatedTotal = row.items.reduce((sum: number, item: any) => sum + Number(item.total), 0);
+      const calculatedTotal = Math.max(0, row.items.reduce((sum: number, item: any) => sum + Number(item.total), 0) - Number(row.discount || 0));
       const { items, ...quoteData } = row;
       return {
         ...quoteData,
@@ -69,7 +69,7 @@ export class QuotesService {
     
     if (!row) return null;
     
-    const calculatedTotal = row.items.reduce((sum: number, item: any) => sum + Number(item.total), 0);
+    const calculatedTotal = Math.max(0, row.items.reduce((sum: number, item: any) => sum + Number(item.total), 0) - Number(row.discount || 0));
 
     return {
       ...row,
@@ -89,6 +89,11 @@ export class QuotesService {
       });
       const kind = dto.kind ?? 'quote';
       const prefix = kind === 'proposal' ? 'DX' : kind === 'po' ? 'PO' : 'BG';
+
+      // Serialize number allocation per tenant and document kind. This prevents
+      // concurrent creates from reading the same last number and colliding on
+      // the tenant/kind unique quote number.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.tenantId}), hashtext(${kind}))`;
       
       const lastQuote = await tx.quote.findFirst({
         where: scope(user.tenantId, { kind }),
@@ -159,13 +164,21 @@ export class QuotesService {
       // 2. Tính toán lại từng hạng mục (đã bao gồm chiết khấu)
       const clean = dto.items
         .map((item, index) => {
-          const quantity = Math.max(0, item.quantity);
-          const unitPrice = Math.round(Math.max(0, item.unitPrice));
-          const vat = Math.max(0, item.vat || 0);
-          const discount = Math.max(0, item.discount || 0); // Chiết khấu của hạng mục
+          const quantity = item.quantity;
+          const unitPrice = Math.round(item.unitPrice);
+          const vat = item.vat || 0;
+          const discount = item.discount || 0;
+
+          if (![quantity, unitPrice, vat, discount].every(Number.isFinite)
+            || quantity < 0 || unitPrice < 0 || vat < 0 || vat > 100 || discount < 0) {
+            throw new BadRequestException('Số lượng, đơn giá, VAT hoặc chiết khấu không hợp lệ');
+          }
           
           const subTotal = quantity * unitPrice;
           const vatAmount = subTotal * (vat / 100);
+          if (discount > subTotal + vatAmount) {
+            throw new BadRequestException('Chiết khấu hạng mục không được vượt quá thành tiền');
+          }
           // Công thức tính tổng: (Số lượng * Đơn giá) + VAT - Chiết khấu
           const total = subTotal + vatAmount - discount; 
 
@@ -187,8 +200,11 @@ export class QuotesService {
         
       // 3. Tính tổng tiền của toàn bộ báo giá (áp dụng chiết khấu tổng)
       const itemsTotal = clean.reduce((sum, item) => sum + item.total, 0);
-      const globalDiscount = Math.max(0, dto.discount || 0); 
-      const finalTotalAmount = Math.max(0, itemsTotal - globalDiscount);
+      const globalDiscount = dto.discount || 0;
+      if (!Number.isFinite(globalDiscount) || globalDiscount < 0 || globalDiscount > itemsTotal) {
+        throw new BadRequestException('Chiết khấu báo giá phải nằm trong khoảng từ 0 đến tổng thành tiền');
+      }
+      const finalTotalAmount = itemsTotal - globalDiscount;
 
       // 4. Xóa các hạng mục cũ và thêm mới
       await tx.quoteItem.deleteMany({ where: { quoteId: quote.id, tenantId: user.tenantId } });

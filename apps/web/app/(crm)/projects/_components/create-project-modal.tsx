@@ -37,7 +37,7 @@ export function CreateProjectModal({ open, onClose, onSubmit, stages }: CreatePr
             <label className="text-sm font-medium">Giai đoạn</label>
             <select name="stageId" className="crm-select">
               {stages.length === 0 && <option value="">Đang tải hoặc chưa có giai đoạn...</option>}
-              {stages.map((stage) => (
+              {stages.filter((stage) => !stage.isWon && !stage.isLost).map((stage) => (
                 <option key={stage.id} value={stage.id}>{stage.name}</option>
               ))}
             </select>

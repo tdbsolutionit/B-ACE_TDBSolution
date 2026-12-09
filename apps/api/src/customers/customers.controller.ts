@@ -28,13 +28,15 @@ export class CustomersController {
     @Query('limit') limit?: string,
     @Query('sortBy') sortBy?: string,     
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
+    @Query('contactFilter') contactFilter?: string,
   ) {
     return this.customersService.list(
       user, q, status, tab, 
       page ? parseInt(page) : 1, 
       limit ? parseInt(limit) : 20,
       sortBy || 'createdAt',
-      sortOrder || 'desc'
+      sortOrder || 'desc',
+      contactFilter,
     );
   }
 

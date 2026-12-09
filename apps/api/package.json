@@ -9,6 +9,7 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/*.test.ts",
     "prisma:generate": "prisma generate",
+    "prisma:seed-permissions": "tsx prisma/seed-permissions.ts",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",

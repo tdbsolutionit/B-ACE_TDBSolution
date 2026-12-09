@@ -104,7 +104,7 @@ export function PipelineSection() {
         <button
           onClick={save}
           disabled={!dirty || saving}
-          className="h-10 rounded-lg bg-[#0B6E78] px-4 text-sm font-semibold text-white hover:bg-[#095a63] disabled:opacity-50"
+          className="h-10 rounded-lg bg-[#A16207] px-4 text-sm font-semibold text-white hover:bg-[#854D0E] disabled:opacity-50"
         >
           {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
         </button>
@@ -132,7 +132,7 @@ export function PipelineSection() {
             <input
               value={stage.name}
               onChange={(e) => update(stage.id, { name: e.target.value })}
-              className="h-9 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm font-medium text-slate-900 hover:border-slate-200 focus:border-[#0B6E78] focus:bg-white focus:outline-none"
+              className="h-9 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm font-medium text-slate-900 hover:border-slate-200 focus:border-[#A16207] focus:bg-white focus:outline-none"
             />
 
             {stage.isWon && <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold uppercase text-emerald-700">Thắng</span>}
@@ -149,7 +149,7 @@ export function PipelineSection() {
         ))}
       </ul>
 
-      <button onClick={add} className="mt-3 w-full rounded-lg border border-dashed border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-600 hover:border-[#0B6E78] hover:text-[#0B6E78]">
+      <button onClick={add} className="mt-3 w-full rounded-lg border border-dashed border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-600 hover:border-[#A16207] hover:text-[#A16207]">
         + Thêm giai đoạn
       </button>
     </section>

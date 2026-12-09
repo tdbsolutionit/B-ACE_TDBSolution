@@ -17,6 +17,12 @@ export class DashboardController {
     return this.dashboardService.summary(user);
   }
 
+  @Get('follow-ups')
+  @ApiOperation({ summary: 'Việc cần chăm sóc theo tín hiệu CRM' })
+  getFollowUps(@CurrentUser() user: AuthUser) {
+    return this.dashboardService.getFollowUps(user);
+  }
+
   @Get('reports')
   @ApiOperation({ summary: 'Lấy số liệu báo cáo chi tiết' })
   getReports(@CurrentUser() user: AuthUser, @Query() query: ReportQueryDto) {

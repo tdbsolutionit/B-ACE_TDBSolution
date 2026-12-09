@@ -31,8 +31,8 @@ export class IntegrationsController {
   @Post('odoo/test')
   @Roles('admin')
   @ApiOperation({ summary: 'Kiểm tra kết nối tới Odoo (Test Connection)' })
-  testOdooConnection(@Body() dto: UpdateOdooConfigDto) {
-    return this.integrationsService.testOdooConnection(dto);
+  testOdooConnection(@CurrentUser() user: AuthUser, @Body() dto: UpdateOdooConfigDto) {
+    return this.integrationsService.testOdooConnection(user, dto);
   }
 
   @Post('odoo/sync-now')
