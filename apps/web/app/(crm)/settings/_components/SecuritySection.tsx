@@ -70,7 +70,7 @@ export function SecuritySection() {
               autoComplete="current-password"
               value={pwd.current}
               onChange={(e) => setPwd({ ...pwd, current: e.target.value })}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78]"
+              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207]"
             />
           </div>
           <div>
@@ -83,7 +83,7 @@ export function SecuritySection() {
               autoComplete="new-password"
               value={pwd.next}
               onChange={(e) => setPwd({ ...pwd, next: e.target.value })}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78]"
+              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207]"
             />
           </div>
           <div>
@@ -96,7 +96,7 @@ export function SecuritySection() {
               autoComplete="new-password"
               value={pwd.confirm}
               onChange={(e) => setPwd({ ...pwd, confirm: e.target.value })}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E78]"
+              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A16207]"
             />
           </div>
 
@@ -110,7 +110,7 @@ export function SecuritySection() {
             <button
               type="submit"
               disabled={saving}
-              className="h-11 rounded-lg bg-[#0B6E78] px-5 text-sm font-semibold text-white hover:bg-[#095a63] disabled:opacity-50"
+              className="h-11 rounded-lg bg-[#A16207] px-5 text-sm font-semibold text-white hover:bg-[#854D0E] disabled:opacity-50"
             >
               {saving ? 'Đang lưu…' : 'Đổi mật khẩu'}
             </button>

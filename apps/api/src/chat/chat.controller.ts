@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser } from '../common/auth';
 import { CurrentUser } from '../common/current-user.decorator';
 import { ChatService } from './chat.service';
-import { SendMessageDto, EditMessageDto, ReactDto, CreateRoomDto, TypingDto } from './dto/chat.dto';
+import { SendMessageDto, EditMessageDto, ReactDto, CreateRoomDto, TypingDto, AddRoomMembersDto } from './dto/chat.dto';
 
 @ApiTags('chat')
 @ApiBearerAuth()
@@ -57,6 +57,15 @@ export class ChatController {
   @Post('rooms')
   createRoom(@CurrentUser() user: AuthUser, @Body() dto: CreateRoomDto) {
     return this.chatService.createRoom(user, dto);
+  }
+
+  @Post('rooms/:id/members')
+  addRoomMembers(
+    @CurrentUser() user: AuthUser,
+    @Param('id') roomId: string,
+    @Body() dto: AddRoomMembersDto,
+  ) {
+    return this.chatService.addRoomMembers(user, roomId, dto.memberIds);
   }
 
   @Post('rooms/:id/read')

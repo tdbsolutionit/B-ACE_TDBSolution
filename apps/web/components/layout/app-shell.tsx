@@ -23,6 +23,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const isNarrow = useMediaQuery('(max-width: 1100px)');
+  const isMobile = useMediaQuery('(max-width: 900px)');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [tenantLogo, setTenantLogo] = useState<string | null>(null);
@@ -30,31 +32,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [celebration, setCelebration] = useState<{ dealName: string; value?: number; owner?: string; at: string; } | null>(null);
 
   const userId = session?.user?.sub || session?.user?.id;
+  const permissions = session?.user?.permissions ?? [];
+  const canReadTenantSettings = permissions.includes('setting:read');
+  const canSearch = permissions.includes('search:read');
+  const settingsPermissions = ['setting:read', 'user:read', 'team:read', 'role:read', 'stage:read'];
+  const permissionForRoute = pathname === '/' ? 'dashboard:read'
+    : pathname.startsWith('/customers') ? 'customer:read'
+      : pathname.startsWith('/deals') || pathname.startsWith('/projects') ? 'deal:read'
+        : pathname.startsWith('/quotes') ? 'quote:read'
+          : pathname.startsWith('/tasks') || pathname.startsWith('/calendar') ? 'task:read'
+            : pathname.startsWith('/tickets') ? 'ticket:read'
+              : pathname.startsWith('/reports') ? 'report:read'
+                : pathname.startsWith('/integrations') ? 'integration:read'
+                  : pathname.startsWith('/users') ? 'user:read'
+                    : pathname.startsWith('/search') ? 'search:read'
+                      : null;
+  const canAccessRoute = pathname.startsWith('/settings')
+    ? settingsPermissions.some((permission) => permissions.includes(permission))
+    : !permissionForRoute || permissions.includes(permissionForRoute);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !canReadTenantSettings) {
+      setTenantLogo(null);
+      return;
+    }
     const loadLogo = () => {
       api<{ logoUrl: string | null }>('/tenants/me').then((res) => setTenantLogo(res.logoUrl)).catch(() => setTenantLogo(null));
     };
     loadLogo();
     window.addEventListener('tenant:updated', loadLogo);
     return () => window.removeEventListener('tenant:updated', loadLogo);
-  }, [userId]);
+  }, [userId, canReadTenantSettings]);
 
   useEffect(() => { setCollapsed(isNarrow); }, [isNarrow]);
 
-  useGotoSequence({ h: '/', c: '/customers', d: '/projects', o: '/deals', t: '/tasks', l: '/calendar', r: '/reports', i: '/integrations', s: '/settings' }, (path) => router.push(path));
+  const shortcutRoutes = useMemo(() => {
+    const routes: Record<string, string> = {};
+    const has = (permission: string) => permissions.includes(permission);
+    if (has('dashboard:read')) routes.h = '/';
+    if (has('customer:read')) routes.c = '/customers';
+    if (has('deal:read')) { routes.d = '/projects'; routes.o = '/deals'; }
+    if (has('task:read')) { routes.t = '/tasks'; routes.l = '/calendar'; }
+    if (has('report:read')) routes.r = '/reports';
+    if (has('integration:read')) routes.i = '/integrations';
+    if (['setting:read', 'user:read', 'team:read', 'role:read', 'stage:read'].some(has)) routes.s = '/settings';
+    return routes;
+  }, [permissions]);
+  useGotoSequence(shortcutRoutes, (path) => router.push(path));
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
       const inInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-      if (event.key === '/' && !inInput) { event.preventDefault(); import('./constants').then(m => m.openSearch()); return; }
+      if (event.key === '/' && !inInput && canSearch) { event.preventDefault(); import('./constants').then(m => m.openSearch()); return; }
       if (event.key === '?' && !inInput) { event.preventDefault(); setShowShortcuts(true); }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [canSearch]);
 
   useEffect(() => { if (ready && !session) router.replace('/login'); }, [ready, session, router]);
 
@@ -100,12 +135,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <CommandPalette />
+      {canSearch && <CommandPalette />}
       <ShortcutsHelp open={showShortcuts} onClose={() => setShowShortcuts(false)} />
       <Celebration open={!!celebration} data={celebration} onClose={() => setCelebration(null)} />
 
-      <div className={collapsed ? 'sidebar-collapsed app-shell' : 'app-shell'}>
-        <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} tenantLogo={tenantLogo} onOpenHelp={() => setHelp(true)} onLogout={handleLogout} />
+      <div className={`${collapsed ? 'sidebar-collapsed ' : ''}app-shell${mobileNavOpen ? ' mobile-nav-open' : ''}`}>
+        {mobileNavOpen && <button type="button" className="mobile-nav-backdrop" aria-label="Đóng menu điều hướng" onClick={() => setMobileNavOpen(false)} />}
+        <Sidebar collapsed={isMobile ? false : collapsed} setCollapsed={setCollapsed} tenantLogo={tenantLogo} onOpenHelp={() => { setMobileNavOpen(false); setHelp(true); }} onLogout={handleLogout} onNavigate={() => setMobileNavOpen(false)} />
         <div className="app-main">
           <Header
             user={user}
@@ -113,10 +149,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             connected={connected}
             on={on}
             onOpenShortcuts={() => setShowShortcuts(true)}
+            onOpenMenu={() => setMobileNavOpen(true)}
             onLogout={handleLogout}
           />
-          <main className={`page-content ${pathname.startsWith('customers') ? 'split-view-active' : ''}`}>
-            {children}
+          <main className="page-content">
+            {canAccessRoute ? children : (
+              <section role="alert" className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50 p-6 text-amber-950">
+                <h1 className="text-lg font-semibold">Bạn không có quyền xem chức năng này</h1>
+                <p className="mt-2 text-sm">Liên hệ quản trị viên nếu bạn cần được cấp quyền truy cập.</p>
+              </section>
+            )}
           </main>
         </div>
 

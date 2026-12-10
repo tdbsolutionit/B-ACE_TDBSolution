@@ -12,9 +12,10 @@ export class OdooSyncProcessor extends WorkerHost {
   }
 
   async process(job: Job<any, any, string>): Promise<any> {
-    const { type, data, config, integrationId } = job.data;
+    const { type, data, tenantId, integrationId } = job.data;
     
     try {
+      const config = await this.integrationManager.getOdooConfig(tenantId, integrationId);
       if (type === 'customer') {
         const odooId = await this.integrationManager.syncSingleCustomer(data, config, integrationId);
         this.logger.log(`[Queue] Đã đồng bộ khách hàng: ${data.name}`);
@@ -26,9 +27,9 @@ export class OdooSyncProcessor extends WorkerHost {
         this.logger.log(`[Queue] Đã đồng bộ nhân viên: ${data.name}`);
         return odooId;
       }
-    } catch (error: any) {
-      this.logger.error(`[Queue] Lỗi đồng bộ ${type} ${data.name}: ${error.message}`);
-      throw error; 
+    } catch {
+      this.logger.error(`[Queue] Lỗi đồng bộ ${type}: ODOO_SYNC_FAILED`);
+      throw new Error('ODOO_SYNC_FAILED');
     }
   }
 }

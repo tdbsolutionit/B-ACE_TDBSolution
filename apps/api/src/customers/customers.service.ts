@@ -22,9 +22,10 @@ export class CustomersService {
     page?: number, 
     limit?: number,
     sortBy?: string,
-    sortOrder?: 'asc' | 'desc'
+    sortOrder?: 'asc' | 'desc',
+    contactFilter?: string,
   ) {
-    return this.crudService.list(user, q, status, tab, page, limit, sortBy, sortOrder);
+    return this.crudService.list(user, q, status, tab, page, limit, sortBy, sortOrder, contactFilter);
   }
 
 

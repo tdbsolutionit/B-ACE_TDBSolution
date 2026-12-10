@@ -27,7 +27,7 @@ export function CustomerDetailHeader({
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={() => router.push('/customers')}
         className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground xl:hidden"
       >
         <ArrowLeft size={14} /> Danh sách
@@ -70,7 +70,7 @@ export function CustomerDetailHeader({
 
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => router.push('/customers')}
           className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Đóng chi tiết"
         >

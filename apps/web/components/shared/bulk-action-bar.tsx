@@ -11,13 +11,22 @@ type UserOption = {
   role?: string;
 };
 
+type StatusOption = { value: string; label: string };
+
+const CUSTOMER_STATUS_OPTIONS: StatusOption[] = [
+  { value: 'lead', label: 'Lead (Tiềm năng)' },
+  { value: 'active', label: 'Đang hoạt động' },
+  { value: 'inactive', label: 'Ngừng hoạt động' },
+];
+
 type Props = {
   count: number;
   users?: UserOption[];
   entityName?: string; 
   onClear: () => void;
   onAssign?: (userId: string) => void;
-  onChangeStatus?: (status: any) => void; 
+  onChangeStatus?: (status: any, reason?: string) => void;
+  statusOptions?: StatusOption[];
   onExport?: () => void;
   onDelete?: () => void;
 };
@@ -29,6 +38,7 @@ export function BulkActionBar({
   onClear,
   onAssign,
   onChangeStatus,
+  statusOptions = CUSTOMER_STATUS_OPTIONS,
   onExport,
   onDelete,
 }: Props) {
@@ -36,7 +46,8 @@ export function BulkActionBar({
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedStatus, setSelectedStatus] = useState<'lead' | 'active' | 'inactive'>('lead');
+  const [selectedStatus, setSelectedStatus] = useState(statusOptions[0]?.value ?? '');
+  const [lostReason, setLostReason] = useState('');
 
   if (count === 0) return null;
 
@@ -64,7 +75,11 @@ export function BulkActionBar({
             <Button
               variant="ghost"
               className="h-8 gap-1.5 px-2.5 text-xs"
-              onClick={() => setShowStatusModal(true)}
+              onClick={() => {
+                setSelectedStatus(statusOptions[0]?.value ?? '');
+                setLostReason('');
+                setShowStatusModal(true);
+              }}
             >
               <Tag size={14} /> Đổi trạng thái
             </Button>
@@ -147,22 +162,30 @@ export function BulkActionBar({
         <>
           <div className="modal-backdrop" onClick={() => setShowStatusModal(false)} />
           <div className="modal-card max-w-sm">
-            <h3 className="font-display text-base font-bold">Đổi trạng thái hàng loạt</h3>
+            <h3 className="font-display text-base font-bold">Đổi trạng thái {entityName} hàng loạt</h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              Đổi trạng thái cho {count} khách hàng đã chọn:
+              Đổi trạng thái cho {count} {entityName} đã chọn:
             </p>
             <div className="mt-4 space-y-3">
               <select
                 className="crm-select w-full"
                 value={selectedStatus}
-                onChange={(e) =>
-                  setSelectedStatus(e.target.value as 'lead' | 'active' | 'inactive')
-                }
+                  onChange={(e) => setSelectedStatus(e.target.value)}
               >
-                <option value="lead">Lead (Tiềm năng)</option>
-                <option value="active">Đang hoạt động</option>
-                <option value="inactive">Ngừng hoạt động</option>
+                {statusOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
               </select>
+              {selectedStatus === 'lost' && (
+                <textarea
+                  className="crm-input min-h-20 w-full"
+                  value={lostReason}
+                  onChange={(event) => setLostReason(event.target.value)}
+                  placeholder="Nhập lý do thua (bắt buộc)"
+                  aria-label="Lý do thua"
+                  required
+                />
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" className="h-8 px-3 text-xs" onClick={() => setShowStatusModal(false)}>
                   Hủy
@@ -170,9 +193,10 @@ export function BulkActionBar({
                 <Button
                   className="h-8 px-3 text-xs"
                   onClick={() => {
-                    onChangeStatus?.(selectedStatus);
+                    onChangeStatus?.(selectedStatus, lostReason.trim() || undefined);
                     setShowStatusModal(false);
                   }}
+                  disabled={selectedStatus === 'lost' && !lostReason.trim()}
                 >
                   Cập nhật
                 </Button>

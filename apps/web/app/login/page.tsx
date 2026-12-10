@@ -2,15 +2,14 @@
 
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Eye, EyeOff, FileText, KeyRound, Layers3, Lock, LogIn, Mail, TrendingUp, Users } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, FileText, Layers3, Lock, LogIn, Mail, TrendingUp, Users } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import '../login.css';
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
-  const [email, setEmail] = useState('admin@b-ace.vn');
-  const [password, setPassword] = useState('password');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -21,7 +20,11 @@ export default function LoginPage() {
     setError('');
     try {
       await login(email, password);
-      router.replace('/');
+      const callbackUrl = new URLSearchParams(window.location.search).get('callbackUrl');
+      const destination = callbackUrl?.startsWith('/') && !callbackUrl.startsWith('//')
+        ? callbackUrl
+        : '/';
+      router.replace(destination);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không đăng nhập được');
     } finally {
@@ -103,12 +106,6 @@ export default function LoginPage() {
               {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}
             </button>
           </form>
-          <div className="demo-box">
-            <div className="demo-box-icon"><KeyRound size={16} /></div>
-            <div className="demo-box-text">
-              <strong>Demo:</strong> <code>admin@b-ace.vn</code> <span style={{ margin: '0 4px', color: '#cbd5e1' }}>·</span> <code>password</code>
-            </div>
-          </div>
           <p className="form-footer">B-ACE © {new Date().getFullYear()} · Phiên bản nội bộ</p>
         </div>
       </main>

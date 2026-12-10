@@ -146,7 +146,7 @@ export function EmailSettingsSection({ canEdit }: { canEdit: boolean }) {
               <button
                 type="button"
                 onClick={handleSave}
-                className="inline-flex h-10 items-center rounded-lg bg-[#0B6E78] px-5 text-sm font-semibold text-white hover:bg-[#095a63]"
+                className="inline-flex h-10 items-center rounded-lg bg-[#A16207] px-5 text-sm font-semibold text-white hover:bg-[#854D0E]"
               >
                 Lưu cấu hình
               </button>

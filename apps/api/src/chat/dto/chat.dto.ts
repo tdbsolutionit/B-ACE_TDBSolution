@@ -1,4 +1,4 @@
-import { IsArray, IsIn, IsOptional, IsString, MinLength } from 'class-validator';
+import { ArrayMinSize, IsArray, IsIn, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class SendMessageDto {
   @IsString()
@@ -33,15 +33,29 @@ export class ReactDto {
 }
 
 export class CreateRoomDto {
-  @IsIn(['dm', 'deal', 'customer'])
-  type!: 'dm' | 'deal' | 'customer';
+  @IsIn(['dm', 'group', 'deal', 'customer'])
+  type!: 'dm' | 'group' | 'deal' | 'customer';
 
+  @IsOptional()
   @IsString()
-  refId!: string;
+  refId?: string;
 
   @IsOptional()
   @IsString()
   name?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  memberIds?: string[];
+}
+
+export class AddRoomMembersDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  memberIds!: string[];
 }
 
 export class TypingDto {

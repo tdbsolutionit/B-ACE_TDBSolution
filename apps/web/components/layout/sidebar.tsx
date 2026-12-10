@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { CircleHelp, Layers3, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { NAV_GROUPS } from './constants';
 import { SidebarUser } from './sidebar-user';
+import { usePermission } from '@/hooks/use-permission';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -12,6 +13,7 @@ interface SidebarProps {
   tenantLogo: string | null;
   onOpenHelp: () => void;
   onLogout: () => void;
+  onNavigate: () => void;
 }
 
 export function Sidebar({
@@ -20,13 +22,20 @@ export function Sidebar({
   tenantLogo,
   onOpenHelp,
   onLogout,
+  onNavigate,
 }: SidebarProps) {
   const pathname = usePathname();
+  const permission = usePermission();
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => permission.hasAny(item.permissions)),
+  })).filter((group) => group.items.length > 0);
+  const homeHref = visibleGroups.flatMap((group) => group.items)[0]?.href ?? '/profile';
 
   return (
     <aside className="app-sidebar flex flex-col h-full">
       <Link 
-        href="/" 
+        href={homeHref}
         className={`brand mb-2 flex w-full items-center bg-transparent py-4 hover:bg-transparent transition-all ${
           collapsed ? 'justify-center px-0' : 'justify-center gap-2 px-4'
         }`}
@@ -52,7 +61,7 @@ export function Sidebar({
       </Link>
 
       <div className="flex-1 overflow-y-auto px-3 pb-4 overflow-x-hidden">
-        {NAV_GROUPS.map((group, index) => (
+        {visibleGroups.map((group, index) => (
           <div key={group.title} className="mb-5">
             {!collapsed ? (
               <h3 className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
@@ -71,6 +80,8 @@ export function Sidebar({
                     key={item.href}
                     href={item.href}
                     title={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={onNavigate}
                     className={`${active ? 'nav-item nav-active' : 'nav-item'} flex items-center rounded-md transition-colors ${
                       collapsed ? 'justify-center px-0' : 'gap-3 px-3'
                     }`}
@@ -100,9 +111,7 @@ export function Sidebar({
         <button 
           type="button" 
           onClick={() => setCollapsed(!collapsed)} 
-          className={`flex w-full items-center rounded-md py-2 text-muted-foreground hover:bg-accent transition-colors ${
-            collapsed ? 'justify-center px-0' : 'gap-2 px-3'
-          }`}
+          className={`sidebar-collapse-control flex w-full items-center rounded-md py-2 text-muted-foreground hover:bg-accent transition-colors ${collapsed ? 'justify-center px-0' : 'gap-2 px-3'}`}
         >
           {collapsed ? <PanelLeftOpen size={18} className="shrink-0" /> : <PanelLeftClose size={18} className="shrink-0" />}
           {!collapsed && <span className="truncate">Thu gọn</span>}

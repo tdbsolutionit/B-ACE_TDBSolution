@@ -40,7 +40,7 @@ export function EditCustomerModal({ customer, onClose, onSubmit }: EditCustomerM
   return (
     <>
       <div className="modal-backdrop" onClick={onClose} />
-      <form className="modal-card max-w-2xl" onSubmit={handleSubmit}>
+      <form className="modal-card max-h-[calc(100vh-2rem)] max-w-2xl overflow-y-auto" onSubmit={handleSubmit}>
         <h2 className="text-lg font-semibold">Sửa thông tin khách hàng</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Cập nhật thông tin chi tiết của khách hàng.

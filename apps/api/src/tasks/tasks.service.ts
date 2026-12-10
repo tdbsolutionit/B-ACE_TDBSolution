@@ -103,6 +103,14 @@ export class TasksService {
     const updated = await this.prisma.withTenant(user.tenantId, async (tx) => {
       await tx.task.findFirstOrThrow({ where: owned(user, { id }) });
 
+      const assignedTo = dto.assignedTo?.trim();
+      if (assignedTo) {
+        await tx.user.findFirstOrThrow({
+          where: scope(user.tenantId, { id: assignedTo }),
+          select: { id: true },
+        });
+      }
+
       const data: any = {};
       if (dto.title !== undefined) data.title = dto.title.trim();
       if (dto.description !== undefined) data.description = dto.description;
@@ -110,7 +118,7 @@ export class TasksService {
       if (dto.priority !== undefined) data.priority = dto.priority;
       if (dto.relatedType !== undefined) data.relatedType = dto.relatedType;
       if (dto.relatedId !== undefined) data.relatedId = dto.relatedId;
-      if (dto.assignedTo !== undefined) data.assignedTo = dto.assignedTo || null;
+      if (dto.assignedTo !== undefined) data.assignedTo = assignedTo || null;
       if (dto.status !== undefined) data.status = dto.status;
 
       return tx.task.update({ where: { id }, data });

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './login.css';
 import { AuthProvider } from '@/lib/auth';
 import { RealtimeProvider } from '@/lib/realtime';
 import { Toaster } from '@/components/ui/toast';

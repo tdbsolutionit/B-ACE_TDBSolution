@@ -28,7 +28,7 @@ export class IntegrationListener {
       { 
         type: 'customer', 
         data: customer, 
-        config: integration.config,
+        tenantId: user.tenantId,
         integrationId: integration.id
       },
       { 
@@ -56,7 +56,7 @@ export class IntegrationListener {
       { 
         type: 'user', 
         data: userData, 
-        config: integration.config,
+        tenantId: currentUser.tenantId,
         integrationId: integration.id
       },
       { 

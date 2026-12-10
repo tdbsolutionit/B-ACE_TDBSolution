@@ -1,38 +1,53 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/auth';
+import { api, useAuth } from '@/lib/auth';
 import { toast } from '@/components/ui/toast';
-import { Save, Shield, Plus, X, Trash2 } from 'lucide-react';
+import { Save, Shield, Plus, X, Trash2, Search, Check, Minus } from 'lucide-react';
 
 type Permission = { id: string; code: string; module: string; description: string };
 type Role = { id: string; name: string; description: string; isSystem: boolean; permissionCodes: string[] };
 
-// Cấu hình tên hiển thị cho từng Module
+// Module/code theo catalog quyền do API seed cung cấp.
 const MODULE_NAMES: Record<string, string> = {
-  customer: 'Khách hàng',
-  opportunity: 'Cơ hội (Deal)',
-  project: 'Dự án',
-  quote: 'Báo giá',
-  task: 'Công việc',
-  ticket: 'Hỗ trợ (Ticket)',
-  calendar: 'Lịch',
-  report: 'Báo cáo',
+  CUSTOMER: 'Khách hàng',
+  DEAL: 'Cơ hội',
+  QUOTE: 'Báo giá',
+  TASK: 'Công việc',
+  TICKET: 'Hỗ trợ',
+  ACTIVITY: 'Hoạt động',
+  FILE: 'Tệp đính kèm',
+  USER: 'Người dùng',
+  TEAM: 'Phòng ban & nhân viên',
+  STAGE: 'Pipeline & giai đoạn',
+  SETTING: 'Cài đặt',
+  ROLE: 'Vai trò & quyền hạn',
+  INTEGRATION: 'Tích hợp',
+  DASHBOARD: 'Tổng quan',
+  REPORT: 'Báo cáo',
+  SEARCH: 'Tìm kiếm',
+  CHAT: 'Trò chuyện',
 };
 
 const ACTIONS = [
-  { key: 'view', label: 'Xem' },
+  { key: 'read', label: 'Xem' },
   { key: 'create', label: 'Thêm' },
   { key: 'update', label: 'Sửa' },
   { key: 'delete', label: 'Xóa' },
 ];
 
 export function RolesManagement() {
+  const { session } = useAuth();
+  const isAdmin = session?.user.role === 'admin';
+  const canEditRoles = isAdmin && Boolean(session.user.permissions?.includes('role:update'));
+  const canCreateRoles = isAdmin && Boolean(session.user.permissions?.includes('role:create'));
+  const canDeleteRoles = isAdmin && Boolean(session.user.permissions?.includes('role:delete'));
   const [roles, setRoles] = useState<Role[]>([]);
   const [allPermissions, setAllPermissions] = useState<Permission[]>([]);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [checkedCodes, setCheckedCodes] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [moduleQuery, setModuleQuery] = useState('');
 
   // State cho Modal thêm vai trò
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -65,7 +80,7 @@ export function RolesManagement() {
   const handleToggleModuleAll = (module: string) => {
     const modulePerms = allPermissions.filter(p => p.module === module);
     const isAllChecked = modulePerms.every(p => checkedCodes.has(p.code));
-    
+
     const newSet = new Set(checkedCodes);
     if (isAllChecked) {
       modulePerms.forEach(p => newSet.delete(p.code));
@@ -76,11 +91,11 @@ export function RolesManagement() {
   };
 
   const handleSave = async () => {
-    if (!selectedRole) return;
+    if (!canEditRoles || !selectedRole || allPermissions.length === 0) return;
     setSaving(true);
     try {
       await api(`/roles/${selectedRole.id}/permissions`, {
-        method: 'PATCH', 
+        method: 'PATCH',
         body: JSON.stringify({ permissions: Array.from(checkedCodes) }),
       });
       toast.success('Đã lưu quyền thành công');
@@ -93,6 +108,7 @@ export function RolesManagement() {
   };
 
   const handleCreateRole = async () => {
+    if (!canCreateRoles) return;
     if (!newRoleName.trim()) return toast.error('Vui lòng nhập tên vai trò');
     try {
       const newRole = await api<Role>('/roles', {
@@ -110,7 +126,7 @@ export function RolesManagement() {
   };
 
   const handleDeleteRole = async () => {
-    if (!selectedRole || selectedRole.isSystem) return;
+    if (!canDeleteRoles || !selectedRole || selectedRole.isSystem) return;
     if (!confirm(`Bạn có chắc chắn muốn xóa vai trò "${selectedRole.name}"?`)) return;
 
     try {
@@ -129,26 +145,35 @@ export function RolesManagement() {
     acc[p.module].push(p);
     return acc;
   }, {} as Record<string, Permission[]>);
+  const visibleModules = Object.entries(groupedPermissions).filter(([module]) =>
+    (MODULE_NAMES[module] || module).toLocaleLowerCase('vi').includes(moduleQuery.trim().toLocaleLowerCase('vi')),
+  );
 
   return (
-    <div className="flex gap-6 h-[600px]">
+    <div className="flex min-h-[600px] flex-col gap-4 md:h-[600px] md:flex-row md:gap-6">
       {/* CỘT TRÁI: DANH SÁCH VAI TRÒ */}
-      <div className="w-1/3 flex flex-col gap-4">
+      <div className="flex w-full flex-col gap-3 md:w-1/3 md:gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Danh sách vai trò</h2>
-          <button onClick={() => setIsModalOpen(true)} className="text-sm text-[#0B6E78] font-medium hover:underline flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            disabled={!canCreateRoles}
+            title={!canCreateRoles ? 'Chỉ admin có quyền tạo vai trò' : undefined}
+            className="text-sm text-[#A16207] font-medium hover:underline flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline"
+          >
             <Plus size={14} /> Thêm vai trò
           </button>
         </div>
-        
-        <div className="flex-1 overflow-y-auto space-y-2 pr-2">
+
+        <div className="max-h-56 space-y-2 overflow-y-auto pr-2 md:max-h-none md:flex-1">
           {roles.map(role => (
             <button
               key={role.id}
               onClick={() => handleSelectRole(role)}
               className={`w-full text-left p-4 rounded-xl border transition-all ${
-                selectedRole?.id === role.id 
-                  ? 'border-[#0B6E78]/50 bg-[#0B6E78]/5 shadow-sm' 
+                selectedRole?.id === role.id
+                  ? 'border-[#A16207]/50 bg-[#A16207]/5 shadow-sm'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
@@ -165,73 +190,109 @@ export function RolesManagement() {
       </div>
 
       {/* CỘT PHẢI: MA TRẬN PHÂN QUYỀN */}
-      <div className="flex-1 flex flex-col bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-          <div className="flex items-center gap-4">
-            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <Shield className="text-[#0B6E78]" size={18} /> {selectedRole?.name || 'Chọn vai trò'}
+      <div className="flex min-h-[460px] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-4 md:px-6">
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-4">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-800 md:text-lg">
+              <Shield className="text-[#A16207]" size={18} /> {selectedRole?.name || 'Chọn vai trò'}
             </h2>
-            {selectedRole && !selectedRole.isSystem && (
-              <button onClick={handleDeleteRole} className="text-red-500 hover:text-red-700 text-sm flex items-center gap-1">
+            {selectedRole && !selectedRole.isSystem && canDeleteRoles && (
+              <button type="button" onClick={handleDeleteRole} className="text-red-500 hover:text-red-700 text-sm flex items-center gap-1">
                 <Trash2 size={14} /> Xóa
               </button>
             )}
+            </div>
+            {!canEditRoles && (
+              <p className="text-xs text-slate-500">
+                {isAdmin ? 'Tài khoản admin chưa được cấp quyền sửa vai trò.' : 'Chế độ chỉ xem. Chỉ admin được tạo, sửa hoặc xóa vai trò.'}
+              </p>
+            )}
           </div>
           <button
+            type="button"
             onClick={handleSave}
-            disabled={saving || !selectedRole}
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0B6E78] px-4 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-50 transition-all"
+            disabled={saving || !canEditRoles || !selectedRole || allPermissions.length === 0}
+            title={!canEditRoles ? 'Chỉ admin có quyền sửa phân quyền' : undefined}
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#A16207] px-4 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-50 transition-all"
           >
             <Save size={16} /> {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
         </div>
 
-        <div className="flex-1 overflow-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500 sticky top-0 z-10">
-              <tr>
-                <th className="px-6 py-3">Module</th>
-                {ACTIONS.map(a => <th key={a.key} className="px-4 py-3 text-center w-20">{a.label}</th>)}
-                <th className="px-4 py-3 text-center w-20">Tất cả</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {Object.entries(groupedPermissions).map(([module, perms]) => {
-                const allChecked = perms.every(p => checkedCodes.has(p.code));
-                return (
-                  <tr key={module} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-3 font-medium text-slate-800">
-                      {MODULE_NAMES[module] || module}
-                    </td>
-                    {ACTIONS.map(action => {
-                      const permCode = `${module}.${action.key}`;
-                      const exists = perms.some(p => p.code === permCode);
-                      if (!exists) return <td key={action.key} className="text-center text-slate-300">—</td>;
-                      
-                      return (
-                        <td key={action.key} className="px-4 py-3 text-center">
-                          <input
-                            type="checkbox"
-                            className="size-4 rounded border-slate-300 text-[#0B6E78] focus:ring-[#0B6E78] cursor-pointer"
-                            checked={checkedCodes.has(permCode)}
-                            onChange={() => handleToggle(permCode)}
-                          />
-                        </td>
-                      );
-                    })}
-                    <td className="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        className="size-4 rounded border-slate-300 text-[#0B6E78] focus:ring-[#0B6E78] cursor-pointer"
-                        checked={allChecked}
-                        onChange={() => handleToggleModuleAll(module)}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {allPermissions.length === 0 ? (
+            <div className="flex min-h-[260px] items-center justify-center p-6 text-center text-sm text-slate-500">
+              Chưa có danh mục quyền từ máy chủ. Cần khởi tạo catalog quyền trước khi phân quyền.
+            </div>
+          ) : (
+          <div className="space-y-4 p-4 md:p-6">
+            <label className="relative block max-w-md">
+              <Search aria-hidden="true" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                value={moduleQuery}
+                onChange={(event) => setModuleQuery(event.target.value)}
+                placeholder="Tìm module cần phân quyền..."
+                aria-label="Tìm module quyền"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-[#A16207] focus:ring-2 focus:ring-[#A16207]/10"
+              />
+            </label>
+            {visibleModules.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+                Không tìm thấy module phù hợp.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {visibleModules.map(([module, perms]) => {
+                  const checkedCount = perms.filter((permission) => checkedCodes.has(permission.code)).length;
+                  const allChecked = checkedCount === perms.length;
+                  const someChecked = checkedCount > 0;
+                  return (
+                    <section key={module} className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-slate-300">
+                      <div className="mb-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-slate-800">{MODULE_NAMES[module] || module}</h3>
+                          <p className="mt-0.5 text-xs text-slate-500">{checkedCount}/{perms.length} quyền đang bật</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleModuleAll(module)}
+                          disabled={!canEditRoles}
+                          aria-pressed={allChecked}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${allChecked ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                        >
+                          {allChecked ? <Check size={13} /> : someChecked ? <Minus size={13} /> : <Plus size={13} />}
+                          {allChecked ? 'Đã chọn tất cả' : 'Chọn tất cả'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {ACTIONS.map((action) => {
+                          const permission = perms.find((item) => item.code.toLowerCase() === `${module.toLowerCase()}:${action.key}`);
+                          if (!permission) {
+                            return <div key={action.key} className="flex min-h-10 items-center rounded-lg bg-slate-50 px-3 text-sm text-slate-400">{action.label}<span className="ml-auto">—</span></div>;
+                          }
+                          const isChecked = checkedCodes.has(permission.code);
+                          return (
+                            <label key={permission.code} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm transition ${isChecked ? 'border-amber-200 bg-amber-50/70 text-amber-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+                              <input
+                                type="checkbox"
+                                className="size-4 shrink-0 rounded border-slate-300 text-[#A16207] focus:ring-[#A16207]"
+                                checked={isChecked}
+                                disabled={!canEditRoles}
+                                onChange={() => handleToggle(permission.code)}
+                              />
+                              <span>{action.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          )}
         </div>
       </div>
 
@@ -248,24 +309,24 @@ export function RolesManagement() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Tên vai trò *</label>
-                <input 
-                  className="w-full h-10 rounded-md border border-slate-300 px-3 outline-none focus:border-[#0B6E78]"
-                  value={newRoleName} onChange={e => setNewRoleName(e.target.value)} 
+                <input
+                  className="w-full h-10 rounded-md border border-slate-300 px-3 outline-none focus:border-[#A16207]"
+                  value={newRoleName} onChange={e => setNewRoleName(e.target.value)}
                   placeholder="VD: Trưởng phòng Kinh doanh"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Mô tả</label>
-                <input 
-                  className="w-full h-10 rounded-md border border-slate-300 px-3 outline-none focus:border-[#0B6E78]"
-                  value={newRoleDesc} onChange={e => setNewRoleDesc(e.target.value)} 
+                <input
+                  className="w-full h-10 rounded-md border border-slate-300 px-3 outline-none focus:border-[#A16207]"
+                  value={newRoleDesc} onChange={e => setNewRoleDesc(e.target.value)}
                   placeholder="Mô tả ngắn gọn..."
                 />
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <button onClick={() => setIsModalOpen(false)} className="h-9 px-4 rounded-md border hover:bg-slate-50">Hủy</button>
-              <button onClick={handleCreateRole} className="h-9 px-4 rounded-md bg-[#0B6E78] text-white hover:opacity-90">Tạo vai trò</button>
+              <button onClick={handleCreateRole} className="h-9 px-4 rounded-md bg-[#A16207] text-white hover:opacity-90">Tạo vai trò</button>
             </div>
           </div>
         </div>

@@ -1,5 +1,25 @@
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, 'apps', 'api', '.env') });
+const envPath = path.join(__dirname, 'apps', 'api', '.env');
+const result = require('dotenv').config({ path: envPath });
+if (result.error) console.error(`không nạp được .env tại ${envPath}`);
+
+[
+  'DATABASE_URL',
+  'JWT_SECRET',
+  'JWT_REFRESH_SECRET',
+  'JWT_EXPIRES',
+  'API_PORT',
+  'WEB_ORIGIN',
+  'SWAGGER_USER',
+  'SWAGGER_PASSWORD',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASS',
+  'SMTP_FROM_NAME',
+].forEach((name) => {
+  console.log(`${name}: ${process.env[name] ? 'set' : 'missing'}`);
+});
 
 module.exports = {
   apps: [

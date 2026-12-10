@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/shared/badges';
 
 const TABS = [
   { id: 'proposal' as const, label: 'Đề xuất', icon: ClipboardList, color: '#16a34a', bg: '#dcfce7' },
-  { id: 'quote' as const, label: 'Báo giá', icon: FileText, color: '#C9A961', bg: '#F5EBD0' },
+  { id: 'quote' as const, label: 'Báo giá', icon: FileText, color: '#147D75', bg: '#E9F5F3' },
   { id: 'po' as const, label: 'Đơn hàng', icon: ShoppingCart, color: '#d97706', bg: '#fef3c7' },
 ];
 

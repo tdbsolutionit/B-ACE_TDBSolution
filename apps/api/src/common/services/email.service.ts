@@ -117,7 +117,13 @@ export class EmailService {
     });
   }
 
-  async sendMail(config: any, to: string, subject: string, html: string) {
+  async sendMail(
+    config: any,
+    to: string,
+    subject: string,
+    html: string,
+    headers?: Record<string, string>,
+  ) {
     if (!config.smtpUser || !config.smtpPass) {
       throw new Error('Chưa cấu hình tài khoản gửi email');
     }
@@ -130,6 +136,7 @@ export class EmailService {
         to,
         subject,
         html,
+        headers,
       });
       this.logger.log(`Email sent: ${info.messageId}`);
       return true;
@@ -137,6 +144,71 @@ export class EmailService {
       this.logger.error(`Lỗi gửi email [${safeErrorCode(error)}]`);
       throw new Error('Không thể gửi email. Vui lòng kiểm tra lại cấu hình SMTP.');
     }
+  }
+
+  async sendMarketingMail(
+    config: any,
+    to: string,
+    subject: string,
+    html: string,
+    unsubscribeUrl: string,
+  ) {
+    const parsed = new URL(unsubscribeUrl);
+    if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
+      throw new Error('MARKETING_UNSUBSCRIBE_URL_MUST_USE_HTTPS');
+    }
+    return this.sendMail(config, to, subject, html, {
+      'List-Unsubscribe': `<${unsubscribeUrl}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    });
+  }
+
+  async sendMarketingBatch(
+    config: any,
+    messages: Array<{ to: string; subject: string; html: string; unsubscribeUrl: string }>,
+    beforeSend?: (index: number) => Promise<boolean>,
+  ) {
+    if (!config.smtpUser || !config.smtpPass) {
+      throw new Error('SMTP_NOT_CONFIGURED');
+    }
+    const targets = messages.map((message) => {
+      const parsed = new URL(message.unsubscribeUrl);
+      if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
+        throw new Error('MARKETING_UNSUBSCRIBE_URL_MUST_USE_HTTPS');
+      }
+      return message;
+    });
+    if (!targets.length) return [];
+
+    const port = config.smtpPort ? Number(config.smtpPort) : 587;
+    if (!isAllowedSmtpPort(port)) throw new Error('SMTP_PORT_NOT_ALLOWED');
+    const target = await resolvePublicSmtpHost(config.smtpHost || 'smtp.gmail.com');
+    const transporter = this.createTransporter(config, target);
+    const results: Array<{ sent: boolean; code?: string }> = [];
+    for (let index = 0; index < targets.length; index += 1) {
+      const message = targets[index];
+      if (beforeSend && !(await beforeSend(index))) {
+        results.push({ sent: false, code: 'CONSENT_REVOKED' });
+        continue;
+      }
+      try {
+        await transporter.sendMail({
+          from: `"${config.smtpFromName || 'B-ACE CRM'}" <${config.smtpUser}>`,
+          to: message.to,
+          subject: message.subject,
+          html: message.html,
+          headers: {
+            'List-Unsubscribe': `<${message.unsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        });
+        results.push({ sent: true });
+      } catch (error) {
+        results.push({ sent: false, code: safeErrorCode(error) });
+      }
+    }
+    this.logger.log(`Marketing email batch completed: sent=${results.filter((result) => result.sent).length} failed=${results.filter((result) => !result.sent).length}`);
+    return results;
   }
 
   async testConnection(config: any) {

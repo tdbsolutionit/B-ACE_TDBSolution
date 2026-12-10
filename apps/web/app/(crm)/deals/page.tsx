@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/toast';
 import { Search, Plus } from 'lucide-react';
 import { CustomerSelect } from '@/components/shared/customer-select';
 import { LostStageModal } from '@/app/(crm)/projects/_components/lost-stage-modal';
+import { getOpportunityForecast, matchesCloseWindow, matchesDealQuickView, type CloseWindow, type DealQuickView } from './forecast';
 
 type ApiList<T> = T[] | {
   data?: T[] | { items?: T[] };
@@ -54,6 +55,8 @@ export default function OpportunitiesPage() {
   const [error, setError] = useState('');
   const [selectedStageId, setSelectedStageId] = useState('');
   const [q, setQ] = useState('');
+  const [closeWindow, setCloseWindow] = useState<CloseWindow>('all');
+  const [quickView, setQuickView] = useState<DealQuickView>('all');
 
   const [lostDeal, setLostDeal] = useState<{ id: string; stageId: string } | null>(null);
 
@@ -145,13 +148,12 @@ export default function OpportunitiesPage() {
     router.push(`/projects/${created.id}`);
   }
 
-  const totalPipelineValue = rows
-    .filter(r => r.status === 'open')
-    .reduce((sum, r) => sum + (Number(r.value) || 0), 0);
+  const forecast = getOpportunityForecast(rows);
 
   const filteredRows = rows.filter(r =>
-    r.name.toLowerCase().includes(q.toLowerCase()) ||
-    (r.customer && r.customer.toLowerCase().includes(q.toLowerCase()))
+    (r.name.toLowerCase().includes(q.toLowerCase()) ||
+    (r.customer && r.customer.toLowerCase().includes(q.toLowerCase()))) &&
+    matchesCloseWindow(r, closeWindow) && matchesDealQuickView(r, quickView)
   );
 
   return (
@@ -163,14 +165,6 @@ export default function OpportunitiesPage() {
             Theo dõi tiến độ các thương vụ và dự báo doanh thu.
           </p>
           
-          <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Tổng Pipeline (Đang mở):
-            </span>
-            <span className="text-base font-bold text-primary">
-              {compactMoney(totalPipelineValue)}
-            </span>
-          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -186,7 +180,7 @@ export default function OpportunitiesPage() {
           <button
             type="button"
             onClick={() => {
-              setSelectedStageId(stages[0]?.id || '');
+              setSelectedStageId(stages.find((stage) => !stage.isWon && !stage.isLost)?.id || '');
               setOpen(true);
             }}
             className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
@@ -197,6 +191,60 @@ export default function OpportunitiesPage() {
       </div>
 
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
+
+      <section aria-label="Tổng quan pipeline" className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <article className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs font-medium text-muted-foreground">Pipeline đang mở</p>
+          <p className="mt-1 text-xl font-bold">{compactMoney(forecast.pipeline)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Tổng giá trị cơ hội mở</p>
+        </article>
+        <article className="rounded-xl border border-primary/25 bg-primary/5 p-4">
+          <p className="text-xs font-medium text-muted-foreground">Doanh thu dự kiến có trọng số</p>
+          <p className="mt-1 text-xl font-bold text-primary">{compactMoney(forecast.weighted)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Giá trị × xác suất chốt của từng cơ hội</p>
+        </article>
+        <article className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs font-medium text-muted-foreground">Dự kiến chốt trong 30 ngày</p>
+          <p className="mt-1 text-xl font-bold">{forecast.closingSoon}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Cơ hội đang mở có ngày chốt gần</p>
+        </article>
+        <article className="rounded-xl border border-rose-200 bg-rose-50/60 p-4">
+          <p className="text-xs font-medium text-rose-700">Quá ngày dự kiến chốt</p>
+          <p className="mt-1 text-xl font-bold text-rose-800">{forecast.overdue}</p>
+          <p className="mt-1 text-xs text-rose-700">Cần cập nhật ngày chốt hoặc bước tiếp theo</p>
+        </article>
+      </section>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Lọc ngày chốt:</span>
+        {([
+          ['all', 'Tất cả'],
+          ['closing-soon', 'Trong 30 ngày'],
+          ['overdue', 'Quá hạn'],
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setCloseWindow(key)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${closeWindow === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted'}`}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-muted-foreground">{filteredRows.length} cơ hội hiển thị</span>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Ưu tiên:</span>
+        {([
+          ['all', 'Mọi cơ hội'],
+          ['high-confidence', 'Xác suất từ 70%'],
+          ['low-confidence', 'Xác suất đến 30%'],
+          ['missing-close-date', 'Chưa có ngày chốt'],
+          ['stale', 'Chưa cập nhật 30 ngày'],
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setQuickView(key)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${quickView === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
 
       <KanbanBoard
         rows={filteredRows}
@@ -232,7 +280,7 @@ export default function OpportunitiesPage() {
                 <label className="text-sm font-medium">Giai đoạn</label>
                 <select name="stageId" className="crm-select" defaultValue={selectedStageId || stages[0]?.id || ""}>
                   {stages.length === 0 && <option value="">Đang tải hoặc chưa có giai đoạn...</option>}
-                  {stages.map((stage) => (
+                  {stages.filter((stage) => !stage.isWon && !stage.isLost).map((stage) => (
                     <option key={stage.id} value={stage.id}>{stage.name}</option>
                   ))}
                 </select>

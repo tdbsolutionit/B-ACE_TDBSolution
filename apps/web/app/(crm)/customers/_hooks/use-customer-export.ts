@@ -16,10 +16,10 @@ const CUSTOMER_EXPORT_COLS = [
 export function useCustomerExport() {
   const [isExporting, setIsExporting] = useState(false);
 
-  const exportAllCustomers = async (q: string, tab: string, sortBy: string, sortOrder: string) => {
+  const exportAllCustomers = async (q: string, tab: string, sortBy: string, sortOrder: string, contactFilter = 'all') => {
     try {
       setIsExporting(true);
-      const res = await api<PaginatedResponse<CustomerRow>>(`/customers?page=1&limit=10000&q=${q}&tab=${tab}&sortBy=${sortBy}&sortOrder=${sortOrder}`);
+      const res = await api<PaginatedResponse<CustomerRow>>(`/customers?page=1&limit=10000&q=${encodeURIComponent(q)}&tab=${tab}&sortBy=${sortBy}&sortOrder=${sortOrder}&contactFilter=${contactFilter}`);
       const allData = res.data || [];
       
       if (!allData.length) {

@@ -33,6 +33,8 @@ export function KanbanColumn({
   onCreate,
 }: Props) {
   const total = deals.reduce((sum, d) => sum + (d.value ?? 0), 0);
+  const expected = deals.filter((deal) => deal.status === 'open')
+    .reduce((sum, deal) => sum + (Number(deal.value) || 0) * Math.min(100, Math.max(0, Number(deal.probability) || 0)) / 100, 0);
   const sorted = [...deals].sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 
   return (
@@ -76,9 +78,10 @@ export function KanbanColumn({
           )}
         </div>
         {deals.length > 0 && (
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            Tổng <strong className="text-foreground">{compactMoney(total)}</strong>
-          </p>
+          <div>
+            <p className="mt-1 text-[10px] text-muted-foreground">Tổng <strong className="text-foreground">{compactMoney(total)}</strong></p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">Kỳ vọng mở <strong className="text-primary">{compactMoney(expected)}</strong></p>
+          </div>
         )}
       </header>
 

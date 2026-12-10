@@ -18,10 +18,16 @@ export class TicketsService {
         },
         orderBy: { createdAt: 'desc' },
       });
+      const users = await tx.user.findMany({
+        where: scope(user.tenantId),
+        select: { id: true, name: true },
+      });
+      const userNames = new Map(users.map((item) => [item.id, item.name]));
 
       return tickets.map(t => ({
         ...t,
         department: t.department?.name || 'Chưa phân loại',
+        assigneeName: t.assignedTo ? userNames.get(t.assignedTo) ?? null : null,
       }));
     });
   }
@@ -66,6 +72,19 @@ export class TicketsService {
       const customer = await tx.customer.findFirst({ where: scope(user.tenantId, { id: dto.customerId }) });
       if (!customer) throw new NotFoundException('Không tìm thấy khách hàng');
 
+      if (dto.departmentId) {
+        await tx.team.findFirstOrThrow({
+          where: scope(user.tenantId, { id: dto.departmentId }),
+          select: { id: true },
+        });
+      }
+      if (dto.assignedTo) {
+        await tx.user.findFirstOrThrow({
+          where: scope(user.tenantId, { id: dto.assignedTo }),
+          select: { id: true },
+        });
+      }
+
       const count = await tx.ticket.count({ where: scope(user.tenantId) });
       const code = `TK-${String(count + 1).padStart(4, '0')}`;
 
@@ -106,12 +125,27 @@ export class TicketsService {
       const ticket = await tx.ticket.findFirst({ where: scope(user.tenantId, { id }) });
       if (!ticket) throw new NotFoundException('Không tìm thấy ticket');
 
+      const assignedTo = dto.assignedTo?.trim();
+      const departmentId = dto.departmentId?.trim();
+      if (assignedTo) {
+        await tx.user.findFirstOrThrow({
+          where: scope(user.tenantId, { id: assignedTo }),
+          select: { id: true },
+        });
+      }
+      if (departmentId) {
+        await tx.team.findFirstOrThrow({
+          where: scope(user.tenantId, { id: departmentId }),
+          select: { id: true },
+        });
+      }
+
       const data: any = {};
       if (dto.title !== undefined) data.title = dto.title;
       if (dto.description !== undefined) data.description = dto.description;
       if (dto.priority !== undefined) data.priority = dto.priority;
-      if (dto.departmentId !== undefined) data.departmentId = dto.departmentId || null;
-      if (dto.assignedTo !== undefined) data.assignedTo = dto.assignedTo || null;
+      if (dto.departmentId !== undefined) data.departmentId = departmentId || null;
+      if (dto.assignedTo !== undefined) data.assignedTo = assignedTo || null;
       if (dto.status !== undefined) {
         data.status = dto.status;
         if (dto.status === 'closed') data.closedAt = new Date();

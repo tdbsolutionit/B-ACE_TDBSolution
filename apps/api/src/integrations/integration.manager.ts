@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OdooService } from './odoo.service';
 import { AuthUser } from '../common/auth';
 import { CustomerHelperService } from '../customers/services/customer-helper.service';
+import { SmtpSecretService } from '../common/services/smtp-secret.service';
 
 @Injectable()
 export class IntegrationManager {
@@ -10,7 +11,18 @@ export class IntegrationManager {
     private readonly prisma: PrismaService,
     private readonly odooService: OdooService,
     private readonly customerHelper: CustomerHelperService,
+    private readonly secrets: SmtpSecretService,
   ) {}
+
+  async getOdooConfig(tenantId: string | undefined, integrationId: string) {
+    const integration = await this.prisma.integration.findFirst({
+      where: { id: integrationId, ...(tenantId ? { tenantId } : {}), provider: 'odoo' },
+      select: { config: true },
+    });
+    if (!integration) throw new BadRequestException('Không tìm thấy cấu hình Odoo.');
+    const config = integration.config as any;
+    return { ...config, password: this.secrets.decrypt(config.password) };
+  }
 
   async syncSingleCustomer(customer: any, config: any, integrationId: string): Promise<string | null> {
     try {
@@ -39,13 +51,13 @@ export class IntegrationManager {
         });
         return null;
       }
-    } catch (error: any) {
+    } catch {
       await this.prisma.integrationLog.create({
         data: {
           integrationId,
           action: 'SYNC_CUSTOMER',
           status: 'failed',
-          message: error.message,
+          message: 'Đồng bộ thất bại do lỗi kết nối Odoo.',
           recordId: customer.id,
         }
       });
@@ -80,13 +92,13 @@ export class IntegrationManager {
         });
         return null;
       }
-    } catch (error: any) {
+    } catch {
       await this.prisma.integrationLog.create({
         data: {
           integrationId,
           action: 'SYNC_USER',
           status: 'failed',
-          message: error.message,
+          message: 'Đồng bộ thất bại do lỗi kết nối Odoo.',
           recordId: user.id,
         }
       });
@@ -101,7 +113,7 @@ export class IntegrationManager {
 
     if (!integration) throw new BadRequestException('Chưa cấu hình Odoo hoặc tính năng đồng bộ đang tắt.');
 
-    const config = integration.config as any;
+    const config = await this.getOdooConfig(user.tenantId, integration.id);
     const customers = await this.prisma.customer.findMany({
       where: { tenantId: user.tenantId, odooPartnerId: null }
     });
@@ -126,7 +138,7 @@ export class IntegrationManager {
     });
 
     if (!integration) throw new BadRequestException('Chưa cấu hình Odoo');
-    const config = integration.config as any;
+    const config = await this.getOdooConfig(user.tenantId, integration.id);
 
     const customers = await this.prisma.customer.findMany({
       where: { tenantId: user.tenantId }
@@ -153,7 +165,7 @@ export class IntegrationManager {
 
     if (!integration) throw new BadRequestException('Chưa cấu hình Odoo hoặc tính năng đồng bộ đang tắt.');
 
-    const config = integration.config as any;
+    const config = await this.getOdooConfig(user.tenantId, integration.id);
     const users = await this.prisma.user.findMany({
       where: { tenantId: user.tenantId }
     });
@@ -179,11 +191,15 @@ export class IntegrationManager {
     
     if (!integration) return [];
 
-    return this.prisma.integrationLog.findMany({
+    const logs = await this.prisma.integrationLog.findMany({
       where: { integrationId: integration.id },
       orderBy: { createdAt: 'desc' },
       take: 50
     });
+    return logs.map((log) => ({
+      ...log,
+      message: log.status === 'success' ? log.message : 'Đồng bộ thất bại do lỗi kết nối Odoo.',
+    }));
   }
 
   async pullCustomersFromOdoo(user: AuthUser) {
@@ -192,7 +208,7 @@ export class IntegrationManager {
     });
 
     if (!integration) throw new BadRequestException('Chưa cấu hình Odoo hoặc tính năng đồng bộ đang tắt.');
-    const config = integration.config as any;
+    const config = await this.getOdooConfig(user.tenantId, integration.id);
     const lastSync = integration.lastSyncedAt;
 
     const odooPartners = await this.odooService.pullUpdatedPartners(config, lastSync);
@@ -218,7 +234,7 @@ export class IntegrationManager {
           if (Object.keys(updateData).length > 0) {
             await tx.customer.update({ where: { id: existing.id }, data: updateData });
             updatedCount++;
-            await tx.integrationLog.create({
+      await tx.integrationLog.create({
               data: { integrationId: integration.id, action: 'PULL_CUSTOMER', status: 'success', message: 'Cập nhật thông tin từ Odoo', recordId: existing.id }
             });
           }

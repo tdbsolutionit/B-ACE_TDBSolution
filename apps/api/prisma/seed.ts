@@ -1,37 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { PERMISSION_CATALOG } from '@bace/shared';
 
 const prisma = new PrismaClient();
 
-const PERMISSIONS = [
-  { code: 'customer:read', module: 'CUSTOMER', description: 'Xem khách hàng' },
-  { code: 'customer:create', module: 'CUSTOMER', description: 'Thêm khách hàng' },
-  { code: 'customer:update', module: 'CUSTOMER', description: 'Sửa khách hàng' },
-  { code: 'customer:delete', module: 'CUSTOMER', description: 'Xóa khách hàng' },
-  
-  { code: 'deal:read', module: 'DEAL', description: 'Xem cơ hội' },
-  { code: 'deal:create', module: 'DEAL', description: 'Thêm cơ hội' },
-  { code: 'deal:update', module: 'DEAL', description: 'Sửa cơ hội' },
-  { code: 'deal:delete', module: 'DEAL', description: 'Xóa cơ hội' },
-
-  { code: 'quote:read', module: 'QUOTE', description: 'Xem báo giá' },
-  { code: 'quote:create', module: 'QUOTE', description: 'Thêm báo giá' },
-  { code: 'quote:update', module: 'QUOTE', description: 'Sửa báo giá' },
-  { code: 'quote:delete', module: 'QUOTE', description: 'Xóa báo giá' },
-
-  { code: 'task:read', module: 'TASK', description: 'Xem công việc' },
-  { code: 'task:create', module: 'TASK', description: 'Thêm công việc' },
-  { code: 'task:update', module: 'TASK', description: 'Sửa công việc' },
-  { code: 'task:delete', module: 'TASK', description: 'Xóa công việc' },
-
-  { code: 'user:read', module: 'USER', description: 'Xem người dùng' },
-  { code: 'user:create', module: 'USER', description: 'Thêm người dùng' },
-  { code: 'user:update', module: 'USER', description: 'Sửa người dùng' },
-  { code: 'user:delete', module: 'USER', description: 'Xóa người dùng' },
-
-  { code: 'setting:read', module: 'SETTING', description: 'Xem cài đặt' },
-  { code: 'setting:update', module: 'SETTING', description: 'Sửa cài đặt' },
-];
+const PERMISSIONS = PERMISSION_CATALOG;
 
 const STAGES = [
   { name: 'Tiếp cận', color: '#3b82f6', orderIndex: 1, isWon: false, isLost: false },

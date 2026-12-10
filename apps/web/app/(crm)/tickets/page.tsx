@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
 import { Ticket, Search, Plus, RotateCw, Lock, MessageSquare, MoreHorizontal, Clock, CheckCircle2 } from 'lucide-react';
 import { CreateTicketForm } from './_components/create-ticket-form';
 
@@ -13,6 +14,7 @@ type TicketRow = {
   status: 'open' | 'in_progress' | 'resolved' | 'closed';
   priority: 'low' | 'medium' | 'high' | 'urgent';
   createdAt: string;
+  updatedAt?: string;
   customer: { id: string; name: string; company: string };
   assignedTo?: string | null;
   assigneeName?: string | null;
@@ -31,6 +33,7 @@ const TICKET_TABS = [
 
 export default function TicketsPage() {
   const router = useRouter();
+  const { session } = useAuth();
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]); 
   const [loading, setLoading] = useState(true);
@@ -38,6 +41,8 @@ export default function TicketsPage() {
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [departmentFilter, setDepartmentFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine'>('all');
 
   useEffect(() => {
     loadTickets();
@@ -74,19 +79,33 @@ export default function TicketsPage() {
       const matchDept = departmentFilter 
         ? ticket.department === departmentFilter 
         : true;
+      const matchPriority = priorityFilter === 'all' || ticket.priority === priorityFilter;
+      const currentUserId = session?.user.sub || session?.user.id;
+      const matchAssignee = assigneeFilter === 'all' || ticket.assignedTo === currentUserId;
         
-      return matchStatus && matchSearch && matchDept;
+      return matchStatus && matchSearch && matchDept && matchPriority && matchAssignee;
     });
-  }, [tickets, statusFilter, q, departmentFilter]);
+  }, [tickets, statusFilter, q, departmentFilter, priorityFilter, assigneeFilter, session]);
+
+  const openTickets = tickets.filter((ticket) => ticket.status === 'open' || ticket.status === 'in_progress');
+  const staleThreshold = Date.now() - 48 * 60 * 60 * 1000;
+  const staleCount = openTickets.filter((ticket) => new Date(ticket.updatedAt || ticket.createdAt).getTime() < staleThreshold).length;
 
   return (
     <div className="flex flex-col h-full bg-slate-50/50">
       <div className="px-6 pt-6 pb-2">
         <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900">
-          <Ticket className="text-teal-600" size={28} /> Danh sách Ticket
+          <Ticket className="text-amber-700" size={28} /> Danh sách Ticket
         </h1>
         <p className="mt-1 text-sm text-slate-500">Quản lý và theo dõi toàn bộ yêu cầu hỗ trợ của bạn</p>
       </div>
+
+      <section aria-label="Tình hình hỗ trợ" className="grid grid-cols-2 gap-3 px-6 py-3 xl:grid-cols-4">
+        <article className="rounded-xl border border-border bg-white p-4"><p className="text-xs text-slate-500">Đang chờ</p><p className="mt-1 text-2xl font-bold">{tickets.filter((ticket) => ticket.status === 'open').length}</p></article>
+        <article className="rounded-xl border border-border bg-white p-4"><p className="text-xs text-slate-500">Đang xử lý</p><p className="mt-1 text-2xl font-bold">{tickets.filter((ticket) => ticket.status === 'in_progress').length}</p></article>
+        <article className="rounded-xl border border-rose-200 bg-rose-50/70 p-4"><p className="text-xs text-rose-700">Ưu tiên cao / khẩn cấp</p><p className="mt-1 text-2xl font-bold text-rose-800">{openTickets.filter((ticket) => ticket.priority === 'high' || ticket.priority === 'urgent').length}</p></article>
+        <article className="rounded-xl border border-amber-200 bg-amber-50/70 p-4"><p className="text-xs text-amber-800">Chưa cập nhật trên 48 giờ</p><p className="mt-1 text-2xl font-bold text-amber-900">{staleCount}</p></article>
+      </section>
 
       <div className="px-6 py-4 flex flex-wrap items-center gap-2">
         {TICKET_TABS.map((tab) => {
@@ -123,7 +142,7 @@ export default function TicketsPage() {
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input
-            className="h-9 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
+            className="h-9 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
             placeholder="Tìm theo mã ticket, tiêu đề..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -140,6 +159,27 @@ export default function TicketsPage() {
             {teams.map(t => (
               <option key={t.id} value={t.name}>{t.name}</option>
             ))}
+          </select>
+          <select
+            aria-label="Lọc mức ưu tiên"
+            className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+          >
+            <option value="all">Mọi mức ưu tiên</option>
+            <option value="urgent">Khẩn cấp</option>
+            <option value="high">Cao</option>
+            <option value="medium">Trung bình</option>
+            <option value="low">Thấp</option>
+          </select>
+          <select
+            aria-label="Lọc người phụ trách"
+            className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none"
+            value={assigneeFilter}
+            onChange={(e) => setAssigneeFilter(e.target.value as 'all' | 'mine')}
+          >
+            <option value="all">Mọi người phụ trách</option>
+            <option value="mine">Ticket của tôi</option>
           </select>
           <button onClick={loadTickets} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">
             <RotateCw size={14} /> Làm mới

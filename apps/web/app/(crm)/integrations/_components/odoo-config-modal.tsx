@@ -16,6 +16,7 @@ interface OdooConfigModalProps {
 export function OdooConfigModal({ isOpen, onClose, initialConfig, onSuccess }: OdooConfigModalProps) {
   const [config, setConfig] = useState({ url: '', db: '', username: '', password: '' });
   const [isActive, setIsActive] = useState(true);
+  const [passwordSet, setPasswordSet] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -30,6 +31,7 @@ export function OdooConfigModal({ isOpen, onClose, initialConfig, onSuccess }: O
         password: ''
       });
       setIsActive(initialConfig.isActive !== false);
+      setPasswordSet(Boolean(initialConfig.passwordSet));
       setTestResult(null);
     }
   }, [isOpen, initialConfig]);
@@ -62,8 +64,10 @@ export function OdooConfigModal({ isOpen, onClose, initialConfig, onSuccess }: O
     try {
       await api('/integrations/odoo', {
         method: 'POST',
-        body: JSON.stringify({ ...config, isActive }),
+        body: JSON.stringify({ ...config, password: config.password.trim() || undefined, isActive }),
       });
+      if (config.password.trim()) setPasswordSet(true);
+      setConfig((current) => ({ ...current, password: '' }));
       toast.success('Đã lưu cấu hình Odoo');
       onSuccess();
       onClose();
@@ -110,7 +114,7 @@ export function OdooConfigModal({ isOpen, onClose, initialConfig, onSuccess }: O
           <div className="grid gap-2 md:col-span-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                Password / API Key <span className="text-red-500">*</span>
+                Password / API Key {!passwordSet && <span className="text-red-500">*</span>}
                 <div className="group relative flex items-center">
                   <HelpCircle size={14} className="text-muted-foreground hover:text-primary cursor-help" />
                   <div className="pointer-events-none absolute bottom-full left-1/2 mb-2 w-64 -translate-x-1/2 rounded-lg bg-slate-800 p-3 text-xs text-white opacity-0 shadow-xl transition-opacity group-hover:opacity-100 z-50">
@@ -128,11 +132,11 @@ export function OdooConfigModal({ isOpen, onClose, initialConfig, onSuccess }: O
             <div className="relative flex items-center rounded-lg border border-input bg-background shadow-sm transition-all focus-within:border-purple-500 focus-within:ring-1 focus-within:ring-purple-500">
               <input 
                 type={showPassword ? "text" : "password"} 
-                required 
+                required={!passwordSet}
                 value={config.password || ''} 
                 onChange={e => setConfig({ ...config, password: e.target.value })} 
                 className="h-10 w-full rounded-lg bg-transparent pl-3 pr-20 text-sm outline-none placeholder:text-muted-foreground/50" 
-                placeholder="Nhập mật khẩu hoặc API Key..." 
+                placeholder={passwordSet ? 'Đã cấu hình (để trống để giữ nguyên)' : 'Nhập mật khẩu hoặc API Key...'}
               />
               <div className="absolute right-2 flex items-center gap-1">
                 <button
@@ -168,7 +172,7 @@ export function OdooConfigModal({ isOpen, onClose, initialConfig, onSuccess }: O
         )}
 
         <div className="flex items-center justify-between pt-4 border-t border-border mt-5">
-          <button type="button" onClick={handleTest} disabled={testing || !config.url} className="inline-flex h-9 items-center gap-2 rounded-lg border-2 border-purple-100 bg-purple-50 px-4 text-xs font-bold text-purple-700 transition-colors hover:bg-purple-100 disabled:opacity-50">
+          <button type="button" onClick={handleTest} disabled={testing || !config.url || (!passwordSet && !config.password.trim())} className="inline-flex h-9 items-center gap-2 rounded-lg border-2 border-purple-100 bg-purple-50 px-4 text-xs font-bold text-purple-700 transition-colors hover:bg-purple-100 disabled:opacity-50">
             {testing ? <RefreshCw size={14} className="animate-spin" /> : null} 
             {testing ? 'Đang kiểm tra...' : 'Kiểm tra kết nối'}
           </button>

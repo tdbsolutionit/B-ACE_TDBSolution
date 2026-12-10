@@ -20,6 +20,9 @@ export type CustomerRow = {
   contactName?: string | null;
   contactPhone?: string | null;
   contactEmail?: string | null;
+  leadPriorityScore?: number;
+  leadPriorityBand?: 'high' | 'medium' | 'low';
+  leadPriorityReasons?: string[];
 };
 
 export type ProjectRow = {
@@ -39,6 +42,7 @@ export type ProjectRow = {
   owner: string;
   description?: string | null;
   lostReason?: string | null;
+  updatedAt?: string | null;
 };
 
 export type DocCard = {
