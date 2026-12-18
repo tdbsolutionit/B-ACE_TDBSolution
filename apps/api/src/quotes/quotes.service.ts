@@ -93,7 +93,7 @@ export class QuotesService {
       // Serialize number allocation per tenant and document kind. This prevents
       // concurrent creates from reading the same last number and colliding on
       // the tenant/kind unique quote number.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.tenantId}), hashtext(${kind}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.tenantId}), hashtext(${kind}))`;
       
       const lastQuote = await tx.quote.findFirst({
         where: scope(user.tenantId, { kind }),

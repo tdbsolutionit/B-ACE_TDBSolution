@@ -7,11 +7,11 @@ test('quote numbering is locked per tenant and document kind before reading the 
   let createdData: any;
   let lockValues: unknown[] = [];
   const tx: any = {
-    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       order.push('lock');
       lockValues = values;
       assert.match(strings.join('?'), /pg_advisory_xact_lock/);
-      return [{ pg_advisory_xact_lock: null }];
+      return 1;
     },
     opportunity: {
       findFirstOrThrow: async () => ({ id: 'opportunity-1', customerId: 'customer-1' }),
