@@ -7,9 +7,10 @@ interface RichTextEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  readOnly?: boolean;
 }
 
-export function RichTextEditor({ value, onChange, placeholder = 'Nhập nội dung...' }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, placeholder = 'Nhập nội dung...', readOnly = false }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,7 +28,7 @@ export function RichTextEditor({ value, onChange, placeholder = 'Nhập nội du
 
   return (
     <div className="border border-slate-300 rounded-md overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-300 bg-slate-50 p-2 text-slate-600">
+      {!readOnly && <div className="flex flex-wrap items-center gap-1 border-b border-slate-300 bg-slate-50 p-2 text-slate-600">
         <button type="button" onClick={() => handleCommand('undo')} className="p-1.5 hover:bg-slate-200 rounded"><RotateCcw size={16} /></button>
         <button type="button" onClick={() => handleCommand('redo')} className="p-1.5 hover:bg-slate-200 rounded"><RotateCw size={16} /></button>
         <div className="w-px h-4 bg-slate-300 mx-1"></div>
@@ -40,9 +41,10 @@ export function RichTextEditor({ value, onChange, placeholder = 'Nhập nội du
         <button type="button" onClick={() => handleCommand('justifyRight')} className="p-1.5 hover:bg-slate-200 rounded"><AlignRight size={16} /></button>
         <button type="button" onClick={() => handleCommand('insertUnorderedList')} className="p-1.5 hover:bg-slate-200 rounded"><List size={16} /></button>
       </div>
+      }
       <div
         ref={editorRef}
-        contentEditable
+        contentEditable={!readOnly}
         onInput={(e) => onChange(e.currentTarget.innerHTML)}
         className="min-h-[120px] w-full p-4 text-sm outline-none overflow-y-auto"
         data-placeholder={placeholder}

@@ -9,7 +9,6 @@ import { toast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 
 type OpportunitySummary = { id: string; name: string; customer: string; value: number };
-type QuoteKind = 'proposal' | 'quote' | 'po';
 
 export default function CreateQuotePage() {
   const params = useParams<{ id: string }>();
@@ -47,7 +46,7 @@ export default function CreateQuotePage() {
     const data = new FormData(event.currentTarget);
     const title = String(data.get('title') || '').trim();
     if (!title) {
-      toast.error('Vui lòng nhập tiêu đề đề xuất');
+      toast.error('Vui lòng nhập tiêu đề báo giá');
       submitLock.current = false;
       setSaving(false);
       return;
@@ -59,16 +58,16 @@ export default function CreateQuotePage() {
         body: JSON.stringify({
           opportunityId: project.id,
           title,
-          kind: String(data.get('kind') || 'proposal') as QuoteKind,
+          kind: 'quote',
           scenario: 'mid',
           validUntil: String(data.get('validUntil') || '') || undefined,
           notes: String(data.get('notes') || '').trim() || undefined,
         }),
       });
-      toast.success('Đã tạo đề xuất nháp');
+      toast.success('Đã tạo báo giá nháp');
       router.replace(`/quotes/${newQuote.id}`);
     } catch (error: any) {
-      toast.error(error.message || 'Không tạo được đề xuất');
+      toast.error(error.message || 'Không tạo được báo giá');
       submitLock.current = false;
       setSaving(false);
     }
@@ -90,7 +89,7 @@ export default function CreateQuotePage() {
         <div className="mb-6 flex items-start gap-3">
           <span className="rounded-xl bg-primary/10 p-3 text-primary"><FileText size={22} /></span>
           <div>
-            <h1 className="font-display text-2xl font-bold">Tạo đề xuất</h1>
+            <h1 className="font-display text-2xl font-bold">Tạo báo giá</h1>
             <p className="mt-1 text-sm text-muted-foreground">Tạo bản nháp để hoàn thiện hạng mục, giá và điều khoản trước khi gửi khách hàng.</p>
           </div>
         </div>
@@ -102,17 +101,8 @@ export default function CreateQuotePage() {
 
         <form onSubmit={createQuote} className="space-y-4">
           <label className="grid gap-1.5 text-sm font-medium">
-            Loại chứng từ
-            <select name="kind" className="crm-select" defaultValue="proposal">
-              <option value="proposal">Đề xuất</option>
-              <option value="quote">Báo giá</option>
-              <option value="po">Đơn đặt hàng</option>
-            </select>
-          </label>
-
-          <label className="grid gap-1.5 text-sm font-medium">
             Tiêu đề <span className="text-destructive">*</span>
-            <input name="title" className="crm-input" required defaultValue={`Đề xuất ${project.name}`} maxLength={160} />
+            <input name="title" className="crm-input" required defaultValue={`Báo giá ${project.name}`} maxLength={160} />
           </label>
 
           <label className="grid gap-1.5 text-sm font-medium">
@@ -122,7 +112,7 @@ export default function CreateQuotePage() {
 
           <label className="grid gap-1.5 text-sm font-medium">
             Ghi chú nội bộ
-            <textarea name="notes" className="crm-input min-h-24 resize-y" placeholder="Ghi chú để đội ngũ hoàn thiện đề xuất…" maxLength={2000} />
+            <textarea name="notes" className="crm-input min-h-24 resize-y" placeholder="Ghi chú để đội ngũ hoàn thiện báo giá…" maxLength={2000} />
           </label>
 
           <div className="flex justify-end gap-2 border-t border-border pt-4">

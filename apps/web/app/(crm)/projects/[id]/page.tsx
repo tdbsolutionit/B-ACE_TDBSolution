@@ -21,7 +21,7 @@ export default function ProjectPage() {
   const params = useParams<{ id: string }>();
   const { project, stages, notFound, isLoading, errorMsg, reload } = useProjectDetail(params?.id);
 
-  const [tab, setTab] = useState<ProjectTabId>('proposal');
+  const [tab, setTab] = useState<ProjectTabId>('quote');
   const [edit, setEdit] = useState(false);
   const [lostStage, setLostStage] = useState<string | null>(null);
 

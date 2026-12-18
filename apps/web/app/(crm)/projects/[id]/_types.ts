@@ -1,6 +1,6 @@
 import type { DocCard, ProjectRow } from '@/lib/crm';
 
-export type ProjectTabId = 'proposal' | 'quote' | 'po';
+export type ProjectTabId = 'quote' | 'po';
 
 export interface ProjectActivity {
   id: string;

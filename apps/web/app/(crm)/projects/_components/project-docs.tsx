@@ -1,13 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { ClipboardList, FileText, Plus, ShoppingCart } from 'lucide-react';
+import { FileText, Plus, ShoppingCart } from 'lucide-react';
 import { type DocCard } from '@/lib/crm';
 import { compactMoney } from '@/lib/utils';
 import { StatusBadge } from '@/components/shared/badges';
 
 const TABS = [
-  { id: 'proposal' as const, label: 'Đề xuất', icon: ClipboardList, color: '#16a34a', bg: '#dcfce7' },
   { id: 'quote' as const, label: 'Báo giá', icon: FileText, color: '#147D75', bg: '#E9F5F3' },
   { id: 'po' as const, label: 'Đơn hàng', icon: ShoppingCart, color: '#d97706', bg: '#fef3c7' },
 ];
@@ -20,7 +19,7 @@ interface ProjectDocsProps {
 }
 
 export function ProjectDocs({ projectId, docs, tab, setTab }: ProjectDocsProps) {
-  const current = TABS.find((item) => item.id === tab)!;
+  const current = TABS.find((item) => item.id === tab) ?? TABS[0];
   const cards = docs.filter((doc) => doc.kind === tab);
 
   return (
@@ -40,9 +39,11 @@ export function ProjectDocs({ projectId, docs, tab, setTab }: ProjectDocsProps) 
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted-foreground">{cards.length} {current.label.toLowerCase()}{cards.length === 0 ? ' - chưa có' : ''}</p>
-        <Link href={tab === 'quote' ? `/projects/${projectId}/quotes/create` : `/projects/${projectId}/quotes/create?kind=${tab}`} className="inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-[13px] font-medium text-white" style={{ background: current.color }}>
-          <Plus size={14} /> Tạo {current.label.toLowerCase()}
-        </Link>
+        {tab === 'quote' ? (
+          <Link href={`/projects/${projectId}/quotes/create`} className="inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-[13px] font-medium text-white" style={{ background: current.color }}>
+            <Plus size={14} /> Tạo báo giá
+          </Link>
+        ) : <p className="text-xs text-muted-foreground">Đơn hàng được tạo khi xác nhận báo giá.</p>}
       </div>
       {cards.length === 0 ? (
         <div className="py-10 text-center">
