@@ -13,7 +13,7 @@ import * as libre from 'libreoffice-convert';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
-import { fromFile } from 'file-type';
+import { fileTypeFromFile as fromFile } from 'file-type';
 
 const convertAsync = promisify(libre.convert);
 const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');

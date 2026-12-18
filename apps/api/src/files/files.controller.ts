@@ -20,7 +20,7 @@ import { join, basename } from 'node:path';
 import * as fs from 'node:fs';
 import { mkdir, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { fromFile } from 'file-type';
+import { fileTypeFromFile as fromFile } from 'file-type';
 import type { Response } from 'express';
 
 import { FilesService } from './files.service';
