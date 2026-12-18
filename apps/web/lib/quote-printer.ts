@@ -1,9 +1,11 @@
 import { api } from '@/lib/auth';
 import { convertNumberToVietnameseWords, vnd } from '@/lib/utils';
 
-type LineData = { moduleName: string; quantity: number; unitPrice: number; unit?: string; vat?: number };
+type LineData = { moduleName: string; quantity: number; unitPrice: number; unit?: string; vat?: number; discount?: number };
 type QuoteData = {
   quoteNumber: string;
+  kind?: string;
+  discount?: number;
   productInfo?: string | null;
   customer?: {
     name?: string | null;
@@ -50,6 +52,8 @@ export async function printQuote(
   
   let subtotal = 0;
   let totalVat = 0;
+  let lineDiscount = 0;
+  const documentTitle = quote.kind === 'po' ? 'ĐƠN HÀNG' : quote.kind === 'proposal' ? 'ĐỀ XUẤT' : 'BÁO GIÁ';
 
   const creatorName = currentUser?.name || 'Người lập báo giá';
   const creatorPhone = currentUser?.phone || '';
@@ -95,7 +99,9 @@ export async function printQuote(
     
     const lineSubtotal = sellUnit * qty;
     const lineVatAmount = Math.round(lineSubtotal * (itemVatRate / 100));
-    const lineTotal = lineSubtotal + lineVatAmount;
+    const discount = Number(line.discount) || 0;
+    const lineTotal = lineSubtotal + lineVatAmount - discount;
+    lineDiscount += discount;
 
     subtotal += lineSubtotal;
     totalVat += lineVatAmount;
@@ -116,7 +122,8 @@ export async function printQuote(
     `;
   }).join('');
 
-  const grandTotal = subtotal + totalVat;
+  const totalDiscount = lineDiscount + (Number(quote.discount) || 0);
+  const grandTotal = subtotal + totalVat - totalDiscount;
   const inWords = convertNumberToVietnameseWords(grandTotal);
 
   const customerName = quote.customer?.contactName || quote.customer?.name || '';
@@ -135,7 +142,7 @@ export async function printQuote(
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
-  <title>BÁO GIÁ - ${escapeHtml(quote.quoteNumber)}</title>
+  <title>${documentTitle} - ${escapeHtml(quote.quoteNumber)}</title>
   <style>
     ${printCss}
   </style>
@@ -151,7 +158,7 @@ export async function printQuote(
   </div>
   <div class="divider"></div>
 
-  <div class="quote-title">BÁO GIÁ (QUOTATION)</div>
+  <div class="quote-title">${documentTitle}</div>
   <div class="quote-meta">
     Số: <strong>${escapeHtml(quote.quoteNumber)}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; Ngày: <strong>${dateStr}</strong>
   </div>
@@ -174,8 +181,7 @@ export async function printQuote(
   </div>
 
   <div class="intro-text">
-    Dựa theo yêu cầu của quý khách, chúng tôi xin được gửi bản báo giá như sau:<br>
-    (Based on request, we would like to send the following quotation):
+    ${quote.kind === 'po' ? 'Thông tin đơn hàng đã xác nhận như sau:' : 'Dựa theo yêu cầu của quý khách, chúng tôi xin được gửi bản báo giá như sau:'}
   </div>
 
   <table class="items-table">
@@ -201,6 +207,7 @@ export async function printQuote(
         <td colspan="7" style="text-align:right;">Tổng thuế GTGT (Total VAT):</td>
         <td style="text-align:right;">${vnd(totalVat)}</td>
       </tr>
+      ${totalDiscount ? `<tr class="total-row"><td colspan="7" style="text-align:right;">Chiết khấu:</td><td style="text-align:right;">${vnd(totalDiscount)}</td></tr>` : ''}
       <tr class="total-row" style="background:#fefce8;">
         <td colspan="7" style="text-align:right;font-size:13px;color:#0f172a;">Tổng cộng (Equivalent amount paid):</td>
         <td style="text-align:right;font-size:13px;color:#b45309;font-weight:bold;">${vnd(grandTotal)}</td>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { FileDown, Plus, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { api, useAuth } from '@/lib/auth';
 import { vnd } from '@/lib/utils';
 import { toast } from '@/components/ui/toast';
@@ -21,6 +22,9 @@ type Quote = {
   quoteNumber: string;
   title: string;
   status: string;
+  kind: 'quote' | 'proposal' | 'po';
+  sourceQuote?: { id: string; quoteNumber: string } | null;
+  convertedOrder?: { id: string; quoteNumber: string } | null;
   createdAt?: string;
   totalAmount: number;
   discount?: number;
@@ -34,7 +38,11 @@ type Quote = {
   paymentTerms?: PaymentTerm[];
 };
 
-const STATUSES = ['draft', 'sent', 'accepted', 'rejected', 'expired'] as const;
+const STATUSES = ['draft', 'sent', 'rejected', 'expired'] as const;
+const DEFAULT_TERMS: PaymentTerm[] = [
+  { name: 'Đợt 1', percentage: 50, condition: 'Thanh toán trong vòng 07 ngày khi ký hợp đồng.' },
+  { name: 'Đợt 2', percentage: 50, condition: 'Thanh toán trong vòng 07 ngày sau khi có biên bản nghiệm thu.' },
+];
 const LABEL: Record<string, string> = { draft: 'Nháp', sent: 'Đã gửi', accepted: 'Chấp nhận', rejected: 'Từ chối', expired: 'Hết hạn' };
 
 export default function QuoteDetailPage() {
@@ -44,32 +52,31 @@ export default function QuoteDetailPage() {
   const [lines, setLines] = useState<Line[]>([]);
   const [productInfo, setProductInfo] = useState('');
   const [globalDiscount, setGlobalDiscount] = useState(0);
-  const [paymentTerms, setPaymentTerms] = useState<PaymentTerm[]>([
-    { name: 'Đợt 1', percentage: 50, condition: 'Thanh toán trong vòng 07 ngày khi ký hợp đồng.' },
-    { name: 'Đợt 2', percentage: 50, condition: 'Thanh toán trong vòng 07 ngày sau khi có biên bản nghiệm thu.' }
-  ]);
+  const [paymentTerms, setPaymentTerms] = useState<PaymentTerm[]>(DEFAULT_TERMS);
+  const [savedSnapshot, setSavedSnapshot] = useState('');
+  const [hasSavedItems, setHasSavedItems] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   function load() {
     return api<Quote>(`/quotes/${params.id}`).then((row) => {
       setQuote(row);
-      setProductInfo(row.productInfo || '');
-      setGlobalDiscount(Number(row.discount) || 0);
+      const info = row.productInfo || '';
+      const discount = Number(row.discount) || 0;
       const items = (row.items || []).map((item) => ({
-        id: item.id,
-        moduleName: item.moduleName,
-        unit: item.unit || 'Gói',
-        quantity: Number(item.quantity) || 1,
-        unitPrice: Number(item.unitPrice) || 0,
-        vat: Number(item.vat) || 0,
-        discount: Number(item.discount) || 0,
+        id: item.id, moduleName: item.moduleName, unit: item.unit || 'Gói',
+        quantity: Number(item.quantity) || 1, unitPrice: Number(item.unitPrice) || 0,
+        vat: Number(item.vat) || 0, discount: Number(item.discount) || 0,
       }));
-      setLines(items.length ? items : [{ moduleName: 'Hạng mục', quantity: 1, unitPrice: Number(row.totalAmount) || 0, vat: 0 }]);
-      
-      if ((row as any).paymentTerms) {
-        setPaymentTerms((row as any).paymentTerms);
-      }
+      const nextLines = items.length ? items : [{ moduleName: 'Hạng mục', quantity: 1, unitPrice: Number(row.totalAmount) || 0, vat: 0 }];
+      const terms = row.paymentTerms ?? DEFAULT_TERMS;
+      setProductInfo(info);
+      setGlobalDiscount(discount);
+      setLines(nextLines);
+      setPaymentTerms(terms);
+      setHasSavedItems(items.length > 0);
+      setSavedSnapshot(JSON.stringify([nextLines, info, discount, terms]));
     });
   }
 
@@ -89,10 +96,24 @@ export default function QuoteDetailPage() {
     }
   }
 
+  async function confirmOrder() {
+    try {
+      const result = await api<{ orderId: string; orderNumber: string }>(`/quotes/${params.id}/status`, {
+        method: 'PATCH', body: JSON.stringify({ status: 'accepted' }),
+      }, true);
+      toast.success('Đã tạo đơn hàng ' + result.orderNumber);
+      setConfirmOpen(false);
+      window.location.assign(`/quotes/${result.orderId}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể xác nhận báo giá');
+      throw err;
+    }
+  }
+
   async function saveLines() {
     setSaving(true);
     try {
-      const updated = await api<Quote>(`/quotes/${params.id}/items`, {
+      await api<Quote>(`/quotes/${params.id}/items`, {
         method: 'PATCH',
         body: JSON.stringify({
           items: lines.map((line) => ({
@@ -108,13 +129,7 @@ export default function QuoteDetailPage() {
           discount: globalDiscount,
         }),
       });
-      setQuote((current) => current ? { ...current, ...updated, discount: Number((updated as Quote & { globalDiscount?: number }).globalDiscount) || 0, items: updated.items } : current);
-
-      setProductInfo(updated.productInfo || '');
-      setGlobalDiscount(Number((updated as Quote & { globalDiscount?: number }).globalDiscount) || 0);
-      if (updated.paymentTerms) {
-        setPaymentTerms(updated.paymentTerms);
-      }
+      await load();
       toast.success('Đã lưu thay đổi');
     } catch (err: any) {
       toast.error(err.message || 'Lỗi khi lưu');
@@ -129,7 +144,7 @@ export default function QuoteDetailPage() {
   }, 0);
   const vatTotal = lines.reduce((sum, line) => {
     const subTotal = (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0);
-    const vatAmount = subTotal * ((Number(line.vat) || 0) / 100);
+    const vatAmount = Math.round(subTotal * ((Number(line.vat) || 0) / 100));
     return sum + vatAmount;
   }, 0);
   const lineDiscountTotal = lines.reduce((sum, line) => sum + (Number(line.discount) || 0), 0);
@@ -139,7 +154,7 @@ export default function QuoteDetailPage() {
   const paymentTermsValid = paymentTerms.length === 0 || (paymentTerms.every((term) => Number.isFinite(Number(term.percentage)) && Number(term.percentage) >= 0 && Number(term.percentage) <= 100) && Math.abs(paymentPercentageTotal - 100) < 0.01);
   const discountValid = Number.isFinite(Number(globalDiscount)) && Number(globalDiscount) >= 0 && Number(globalDiscount) <= beforeGlobalDiscount
     && lines.every((line) => Number(line.discount || 0) >= 0 && Number(line.discount || 0) <= (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0) * (1 + (Number(line.vat) || 0) / 100));
-  const linesValid = lines.length > 0 && lines.every((line) => line.moduleName.trim() && Number.isFinite(Number(line.quantity)) && Number(line.quantity) >= 0 && Number.isFinite(Number(line.unitPrice)) && Number(line.unitPrice) >= 0 && Number.isFinite(Number(line.vat)) && Number(line.vat) >= 0 && Number(line.vat) <= 100);
+  const linesValid = lines.length > 0 && lines.every((line) => line.moduleName.trim() && Number.isFinite(Number(line.quantity)) && Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number.isFinite(Number(line.unitPrice)) && Number(line.unitPrice) >= 0 && Number.isFinite(Number(line.vat)) && Number(line.vat) >= 0 && Number(line.vat) <= 100);
 
   function allocateRemainingPayment() {
     if (!paymentTerms.length) {
@@ -156,6 +171,9 @@ export default function QuoteDetailPage() {
   const updateTerm = (index: number, field: keyof PaymentTerm, value: string | number) => {
     setPaymentTerms(current => current.map((term, i) => i === index ? { ...term, [field]: value } : term));
   };
+
+  const dirty = Boolean(savedSnapshot) && savedSnapshot !== JSON.stringify([lines, productInfo, globalDiscount, paymentTerms]);
+  const readOnly = !quote || quote.kind !== 'quote' || quote.status === 'accepted' || !session?.user.permissions?.includes('quote:update');
 
   if (error && !quote) return <p className="text-sm text-destructive">{error}</p>;
   if (!quote) return <p className="text-sm text-muted-foreground">Đang tải báo giá…</p>;
@@ -174,18 +192,27 @@ export default function QuoteDetailPage() {
           onClick={() => printQuote(quote, lines, session?.user, paymentTerms).catch(console.error)}
           className="inline-flex h-9 items-center gap-2 rounded-md border border-primary/40 bg-secondary px-4 text-sm font-medium text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
         >
-          <FileDown size={16} /> Xuất PDF / In báo giá
+          <FileDown size={16} /> {quote.kind === 'po' ? 'Xuất PDF / In đơn hàng' : 'Xuất PDF / In báo giá'}
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {STATUSES.map((status) => (
-          <button key={status} type="button" onClick={() => setStatus(status)} className={quote.status === status ? 'ring-2 ring-primary ring-offset-1 rounded-full' : 'opacity-60 hover:opacity-100 transition-opacity'}>
-            <StatusBadge status={status} />
-          </button>
-        ))}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <StatusBadge status={quote.status} />
+        {quote.sourceQuote && <Link className="text-sm font-semibold text-primary hover:underline" href={`/quotes/${quote.sourceQuote.id}`}>Báo giá gốc {quote.sourceQuote.quoteNumber}</Link>}
+        {quote.convertedOrder && <Link className="text-sm font-semibold text-primary hover:underline" href={`/quotes/${quote.convertedOrder.id}`}>Mở đơn hàng {quote.convertedOrder.quoteNumber}</Link>}
+        {quote.kind === 'quote' && quote.status !== 'accepted' && session?.user.permissions?.includes('quote:update') && <>
+          {STATUSES.filter((status) => status !== quote.status).map((status) => (
+            <button key={status} type="button" disabled={dirty} onClick={() => setStatus(status)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50">{LABEL[status]}</button>
+          ))}
+          <button type="button" disabled={dirty || !hasSavedItems} onClick={() => setConfirmOpen(true)} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Xác nhận thành đơn hàng</button>
+          {(dirty || !hasSavedItems) && <span className="text-xs text-muted-foreground">Lưu hạng mục và thay đổi trước khi xác nhận.</span>}
+        </>}
+        {quote.kind === 'quote' && quote.status === 'accepted' && !quote.convertedOrder && session?.user.permissions?.includes('quote:update') && (
+          <button type="button" disabled={!hasSavedItems} onClick={() => setConfirmOpen(true)} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Tạo đơn hàng từ báo giá đã chấp nhận</button>
+        )}
       </div>
 
+      <fieldset disabled={readOnly} className="min-w-0">
       <section className="data-panel mb-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Hạng mục</h2>
@@ -249,7 +276,8 @@ export default function QuoteDetailPage() {
           <h2 className="text-sm font-semibold">Thông tin sản phẩm (Hiển thị trên báo giá)</h2>
         </div>
         <RichTextEditor 
-          value={productInfo} 
+          value={productInfo}
+          readOnly={readOnly}
           onChange={setProductInfo} 
           placeholder="Nhập mô tả chi tiết về giải pháp, phạm vi công việc..." 
         />
@@ -319,6 +347,10 @@ export default function QuoteDetailPage() {
           <SubmitButton isSaving={saving} label="Lưu hạng mục & Điều khoản" onClick={saveLines} disabled={!linesValid || !paymentTermsValid || !discountValid} />
         </div>
       </section>
+      </fieldset>
+      <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={confirmOrder}
+        title="Xác nhận báo giá?" description="Hệ thống sẽ tạo một đơn hàng từ các hạng mục và điều khoản đã lưu."
+        confirmLabel="Tạo đơn hàng" isDanger={false} />
     </>
   );
 }

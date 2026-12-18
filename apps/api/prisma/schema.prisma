@@ -255,6 +255,9 @@ model Quote {
   opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
   customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   items       QuoteItem[]
+  sourceQuoteId String? @unique @map("source_quote_id")
+  sourceQuote   Quote?  @relation("QuoteOrder", fields: [sourceQuoteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  convertedOrder Quote? @relation("QuoteOrder")
 
   @@unique([tenantId, quoteNumber])
   @@index([tenantId, status])

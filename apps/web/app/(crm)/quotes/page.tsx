@@ -154,7 +154,7 @@ export default function QuotesPage() {
           <h1 className="font-display text-[28px] font-bold flex items-center gap-2">
             <FileText className="text-primary" size={28} /> Báo giá
           </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">Đề xuất, báo giá và đơn hàng đã lưu theo từng dự án.</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">Theo dõi báo giá và đơn hàng được tạo khi xác nhận.</p>
         </div>
       </div>
 
@@ -197,7 +197,7 @@ export default function QuotesPage() {
           <option value="all">Mọi trạng thái</option><option value="draft">Bản nháp</option><option value="sent">Đã gửi</option><option value="accepted">Đã chấp nhận</option><option value="rejected">Từ chối</option><option value="expired">Hết hạn</option>
         </select>
         <select aria-label="Lọc loại chứng từ" value={kindFilter} onChange={(event) => setKindFilter(event.target.value)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
-          <option value="all">Mọi loại</option><option value="quote">Báo giá</option><option value="proposal">Đề xuất</option><option value="po">Đơn hàng</option>
+          <option value="all">Mọi loại</option><option value="quote">Báo giá</option><option value="proposal">Đề xuất cũ</option><option value="po">Đơn hàng</option>
         </select>
         <select aria-label="Lọc hạn phản hồi" value={expiryFilter} onChange={(event) => { setExpiryFilter(event.target.value); setStatusFilter('all'); }} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
           <option value="all">Mọi hạn phản hồi</option><option value="expiring">Hết hạn trong 14 ngày</option><option value="overdue">Quá hạn, chưa phản hồi</option>

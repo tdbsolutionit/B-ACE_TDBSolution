@@ -8,8 +8,8 @@ export class QuoteDto {
   title!: string;
 
   @IsOptional()
-  @IsIn(['proposal', 'quote', 'po'])
-  kind?: 'proposal' | 'quote' | 'po';
+  @IsIn(['quote'])
+  kind?: 'quote';
 
   @IsOptional()
   @IsIn(['low', 'mid', 'high', 'custom'])

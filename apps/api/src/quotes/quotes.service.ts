@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AuthUser, owned, scope } from '../common/auth';
@@ -11,6 +12,18 @@ export class QuotesService {
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
   ) {}
+
+  private async nextNumber(tx: Prisma.TransactionClient, tenantId: string, kind: 'quote' | 'po') {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${kind}))`;
+    const last = await tx.quote.findFirst({
+      where: scope(tenantId, { kind }),
+      orderBy: { createdAt: 'desc' },
+      select: { quoteNumber: true },
+    });
+    const previous = last ? Number.parseInt(last.quoteNumber.split('-').pop() || '', 10) : 0;
+    const sequence = Number.isFinite(previous) ? previous + 1 : 1;
+    return (kind === 'po' ? 'PO-' : 'BG-') + String(sequence).padStart(4, '0');
+  }
 
   async list(
     user: AuthUser, 
@@ -63,7 +76,7 @@ export class QuotesService {
           id,
           ...(user.role === 'sales' ? { opportunity: { assignedTo: user.sub } } : {}),
         }),
-        include: { customer: true, opportunity: true, items: true },
+        include: { customer: true, opportunity: true, items: true, sourceQuote: { select: { id: true, quoteNumber: true } }, convertedOrder: { select: { id: true, quoteNumber: true } } },
       });
     });
     
@@ -87,32 +100,9 @@ export class QuotesService {
       const opportunity = await tx.opportunity.findFirstOrThrow({
         where: owned(user, { id: dto.opportunityId }),
       });
-      const kind = dto.kind ?? 'quote';
-      const prefix = kind === 'proposal' ? 'DX' : kind === 'po' ? 'PO' : 'BG';
+      const kind = 'quote' as const;
+      const quoteNumber = await this.nextNumber(tx, user.tenantId, kind);
 
-      // Serialize number allocation per tenant and document kind. This prevents
-      // concurrent creates from reading the same last number and colliding on
-      // the tenant/kind unique quote number.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.tenantId}), hashtext(${kind}))`;
-      
-      const lastQuote = await tx.quote.findFirst({
-        where: scope(user.tenantId, { kind }),
-        orderBy: { createdAt: 'desc' },
-        select: { quoteNumber: true }
-      });
-
-      let nextSeq = 1;
-      if (lastQuote && lastQuote.quoteNumber) {
-        const parts = lastQuote.quoteNumber.split('-');
-        const lastSeqStr = parts[parts.length - 1];
-        const lastSeq = parseInt(lastSeqStr, 10);
-        if (!isNaN(lastSeq)) {
-          nextSeq = lastSeq + 1;
-        }
-      }
-      
-      const quoteNumber = `${prefix}-${String(nextSeq).padStart(4, '0')}`;
-      
       const quote: any = await tx.quote.create({
         data: {
           tenantId: user.tenantId,
@@ -131,7 +121,7 @@ export class QuotesService {
       
       await logActivity(tx, user, {
         type: 'note',
-        subject: `Tạo ${kind === 'proposal' ? 'đề xuất' : kind === 'po' ? 'đơn hàng' : 'báo giá'}`,
+        subject: 'Tạo báo giá',
         content: quote.quoteNumber,
         relatedType: 'opportunity',
         relatedId: opportunity.id,
@@ -153,6 +143,7 @@ export class QuotesService {
     if (!lines.length) throw new BadRequestException('Cần ít nhất một hạng mục');
     
     return this.prisma.withTenant(user.tenantId, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.tenantId}), hashtext(${'quote:' + id}))`;
       // 1. Tìm báo giá hiện tại
       const quote = await tx.quote.findFirstOrThrow({
         where: scope(user.tenantId, {
@@ -161,6 +152,10 @@ export class QuotesService {
         }),
       });
       
+      if (quote.kind !== 'quote' || quote.status === 'accepted') {
+        throw new ConflictException('Không thể sửa chứng từ đã xác nhận');
+      }
+
       // 2. Tính toán lại từng hạng mục (đã bao gồm chiết khấu)
       const clean = dto.items
         .map((item, index) => {
@@ -170,17 +165,20 @@ export class QuotesService {
           const discount = item.discount || 0;
 
           if (![quantity, unitPrice, vat, discount].every(Number.isFinite)
-            || quantity < 0 || unitPrice < 0 || vat < 0 || vat > 100 || discount < 0) {
+            || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 2147483647
+            || !Number.isSafeInteger(unitPrice) || unitPrice < 0
+            || !Number.isSafeInteger(discount) || discount < 0 || vat < 0 || vat > 100) {
             throw new BadRequestException('Số lượng, đơn giá, VAT hoặc chiết khấu không hợp lệ');
           }
           
           const subTotal = quantity * unitPrice;
-          const vatAmount = subTotal * (vat / 100);
+          const vatAmount = Math.round(subTotal * (vat / 100));
           if (discount > subTotal + vatAmount) {
             throw new BadRequestException('Chiết khấu hạng mục không được vượt quá thành tiền');
           }
           // Công thức tính tổng: (Số lượng * Đơn giá) + VAT - Chiết khấu
-          const total = subTotal + vatAmount - discount; 
+          const total = subTotal + vatAmount - discount;
+          if (!Number.isSafeInteger(total)) throw new BadRequestException('Thành tiền vượt giới hạn cho phép');
 
           return {
             tenantId: user.tenantId,
@@ -208,7 +206,9 @@ export class QuotesService {
 
       // 4. Xóa các hạng mục cũ và thêm mới
       await tx.quoteItem.deleteMany({ where: { quoteId: quote.id, tenantId: user.tenantId } });
-      await tx.quoteItem.createMany({ data: clean });
+      await tx.quoteItem.createMany({
+        data: clean.map((item) => ({ ...item, unitPrice: BigInt(item.unitPrice), total: BigInt(item.total) })),
+      });
       
       // 5. Cập nhật lại thông tin báo giá (bao gồm chiết khấu tổng, điều khoản, productInfo)
       const updated: any = await tx.quote.update({
@@ -252,45 +252,67 @@ export class QuotesService {
   }
 
   async setStatus(user: AuthUser, id: string, dto: StatusDto) {
-    const updated: any = await this.prisma.withTenant(user.tenantId, async (tx) => {
+    const result = await this.prisma.withTenant(user.tenantId, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.tenantId}), hashtext(${'quote:' + id}))`;
       const quote = await tx.quote.findFirstOrThrow({
         where: scope(user.tenantId, {
           id,
           ...(user.role === 'sales' ? { opportunity: { assignedTo: user.sub } } : {}),
         }),
+        include: { items: true, convertedOrder: { select: { id: true, quoteNumber: true } } },
       });
-      
-      const res: any = await tx.quote.update({ where: { id }, data: { status: dto.status } });
-      
-      await logActivity(tx, user, {
-        type: 'note',
-        subject: 'Cập nhật trạng thái chứng từ',
-        content: `${quote.quoteNumber} → ${dto.status}`,
-        relatedType: 'quote',
-        relatedId: quote.id,
-      });
-      
-      return {
-        id: res.id,
-        quoteNumber: res.quoteNumber,
-        title: res.title,
-        status: res.status,
-      };
+
+      if (quote.kind !== 'quote' || (quote.status === 'accepted' && dto.status !== 'accepted')) {
+        throw new ConflictException('Chứng từ đã xác nhận không thể đổi trạng thái');
+      }
+
+      let order = quote.convertedOrder;
+      let converted = false;
+      if (dto.status === 'accepted' && !order) {
+        if (!quote.items.length) throw new BadRequestException('Hãy lưu ít nhất một hạng mục trước khi xác nhận');
+        const quoteNumber = await this.nextNumber(tx, user.tenantId, 'po');
+        order = await tx.quote.create({
+          data: {
+            tenantId: user.tenantId, opportunityId: quote.opportunityId, customerId: quote.customerId,
+            sourceQuoteId: quote.id, quoteNumber, kind: 'po', status: 'accepted',
+            title: quote.title, scenario: quote.scenario, validUntil: quote.validUntil,
+            notes: quote.notes, productInfo: quote.productInfo, discount: quote.discount,
+            ...(quote.paymentTerms !== null ? { paymentTerms: quote.paymentTerms } : {}),
+            createdBy: user.sub,
+          },
+          select: { id: true, quoteNumber: true },
+        });
+        const orderId = order.id;
+        await tx.quoteItem.createMany({
+          data: quote.items.map((item) => ({
+            tenantId: user.tenantId, quoteId: orderId, moduleCode: item.moduleCode,
+            moduleName: item.moduleName, unit: item.unit, quantity: item.quantity,
+            unitPrice: item.unitPrice, vat: item.vat, discount: item.discount,
+            total: item.total, sortOrder: item.sortOrder,
+          })),
+        });
+        converted = true;
+      }
+
+      const updated = await tx.quote.update({ where: { id }, data: { status: dto.status } });
+      if (converted || quote.status !== dto.status) {
+        await logActivity(tx, user, {
+          type: 'note',
+          subject: converted ? 'Xác nhận báo giá và tạo đơn hàng' : 'Cập nhật trạng thái báo giá',
+          content: converted ? quote.quoteNumber + ' → ' + order!.quoteNumber : quote.quoteNumber + ' → ' + dto.status,
+          relatedType: 'quote', relatedId: quote.id,
+        });
+      }
+      return { id: updated.id, quoteNumber: updated.quoteNumber, title: updated.title,
+        status: updated.status, orderId: order?.id, orderNumber: order?.quoteNumber, converted };
     });
 
-    if (dto.status === 'accepted') {
-      this.realtime.emit(
-        'quote:accepted',
-        {
-          id: updated.id,
-          quoteNumber: updated.quoteNumber,
-          title: updated.title,
-        },
-        { tenantId: user.tenantId },
-      );
+    if (result.converted) {
+      this.realtime.emit('quote:accepted', {
+        id: result.id, quoteNumber: result.quoteNumber, title: result.title,
+      }, { tenantId: user.tenantId });
     }
-
-    return updated;
+    return result;
   }
 
   async remove(user: AuthUser, id: string) {
@@ -302,6 +324,11 @@ export class QuotesService {
         }),
       });
       
+      const linked = await tx.quote.findFirst({
+        where: scope(user.tenantId, { id, OR: [{ sourceQuoteId: { not: null } }, { convertedOrder: { isNot: null } }] }),
+        select: { id: true },
+      });
+      if (linked) throw new ConflictException('Không thể xóa báo giá hoặc đơn hàng đã liên kết');
       await logActivity(tx, user, {
         type: 'note',
         subject: 'Xóa báo giá',
@@ -318,6 +345,11 @@ export class QuotesService {
 
   async bulkDelete(user: AuthUser, ids: string[]) {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
+      const linked = await tx.quote.findFirst({
+        where: scope(user.tenantId, { id: { in: ids }, OR: [{ sourceQuoteId: { not: null } }, { convertedOrder: { isNot: null } }] }),
+        select: { id: true },
+      });
+      if (linked) throw new ConflictException('Không thể xóa báo giá hoặc đơn hàng đã liên kết');
       const deleted = await tx.quote.deleteMany({
         where: scope(user.tenantId, {
           id: { in: ids },

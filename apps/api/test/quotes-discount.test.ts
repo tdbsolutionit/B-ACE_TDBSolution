@@ -12,7 +12,8 @@ function makeService() {
   let deleted = false;
   let updated = false;
   const tx: any = {
-    quote: { findFirstOrThrow: async () => ({ id: 'quote-a', quoteNumber: 'BG-0001', opportunityId: 'opp-a' }) },
+    $executeRaw: async () => 1,
+    quote: { findFirstOrThrow: async () => ({ id: 'quote-a', quoteNumber: 'BG-0001', opportunityId: 'opp-a', kind: 'quote', status: 'draft' }) },
     quoteItem: {
       deleteMany: async () => { deleted = true; },
       createMany: async () => undefined,
