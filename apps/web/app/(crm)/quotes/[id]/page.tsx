@@ -226,7 +226,7 @@ export default function QuoteDetailPage() {
         </div>
         <div className="space-y-2 overflow-x-auto">
           {lines.map((line, index) => (
-            <div key={line.id || index} className="grid min-w-[920px] grid-cols-[minmax(180px,1fr)_70px_60px_120px_70px_100px_36px] gap-2 items-center">
+            <div key={line.id || index} className="grid min-w-[960px] grid-cols-[minmax(180px,1fr)_70px_60px_160px_70px_100px_36px] gap-2 items-center">
               <span className="sr-only">Dòng hàng {index + 1}</span>
               <input value={line.moduleName} onChange={(event) => updateLine(setLines, index, { moduleName: event.target.value })} className="h-10 rounded-md border border-input px-3 text-sm" placeholder="Tên hạng mục" />
               <input value={line.unit || ''} onChange={(event) => updateLine(setLines, index, { unit: event.target.value })} className="h-10 rounded-md border border-input px-3 text-sm text-center" placeholder="Đơn vị" />
@@ -234,7 +234,7 @@ export default function QuoteDetailPage() {
               
               <div className="min-w-0">
                 <CurrencyInput key={line.id || index} name={`unitPrice-${index}`} defaultValue={line.unitPrice} onChange={(val) => updateLine(setLines, index, { unitPrice: Number(val) })} placeholder="Đơn giá (VNĐ)" />
-                <p className="mt-1 text-[10px] leading-tight text-muted-foreground">Tiền cho 1 đơn vị, chưa gồm VAT</p>
+                <p className="mt-1 whitespace-nowrap text-[10px] leading-tight text-muted-foreground">Giá cho 1 đơn vị, chưa gồm VAT</p>
               </div>
 
               <div className="relative">
