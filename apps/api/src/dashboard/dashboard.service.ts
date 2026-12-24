@@ -182,7 +182,9 @@ export class DashboardService {
       const [customers, opportunities, tasks, activities, quotes, stages, users] = await Promise.all([
         tx.customer.findMany({ where }),
         tx.opportunity.findMany({ where, include: { stage: true, customer: true } }),
-        tx.task.findMany({ where, orderBy: { dueDate: 'asc' } }),
+        // The dashboard shows actionable work. Fetch pending tasks before limiting
+        // the list so older completed tasks cannot hide today's open tasks.
+        tx.task.findMany({ where: owned(user, { status: 'pending' }), orderBy: { dueDate: 'asc' } }),
         tx.activity.findMany({
           where: user.role === 'sales' ? scope(user.tenantId, { userId: user.sub }) : tenantWhere,
           orderBy: { createdAt: 'desc' },
