@@ -232,8 +232,9 @@ export default function QuoteDetailPage() {
               <input value={line.unit || ''} onChange={(event) => updateLine(setLines, index, { unit: event.target.value })} className="h-10 rounded-md border border-input px-3 text-sm text-center" placeholder="Đơn vị" />
               <input type="number" min={0} value={line.quantity} onChange={(event) => updateLine(setLines, index, { quantity: Number(event.target.value) })} className="h-10 rounded-md border border-input px-3 text-sm text-center" placeholder="SL" />
               
-              <div className="h-10">
-                <CurrencyInput key={line.id || index} name={`unitPrice-${index}`} defaultValue={line.unitPrice} onChange={(val) => updateLine(setLines, index, { unitPrice: Number(val) })} placeholder="Đơn giá" />
+              <div className="min-w-0">
+                <CurrencyInput key={line.id || index} name={`unitPrice-${index}`} defaultValue={line.unitPrice} onChange={(val) => updateLine(setLines, index, { unitPrice: Number(val) })} placeholder="Đơn giá (VNĐ)" />
+                <p className="mt-1 text-[10px] leading-tight text-muted-foreground">Tiền cho 1 đơn vị, chưa gồm VAT</p>
               </div>
 
               <div className="relative">
